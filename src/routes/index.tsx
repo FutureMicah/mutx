@@ -744,3 +744,87 @@ const steps = [
   { title: "Virtual driver", desc: "VB-Cable / BlackHole exposes a fake mic device." },
   { title: "Call app", desc: "WhatsApp & friends hear your cloned voice." },
 ];
+
+const stackGroups = [
+  {
+    label: "Voice & audio",
+    icon: Mic,
+    items: [
+      { name: "Resemble AI", role: "Real-time voice cloning + multilingual synthesis" },
+      { name: "Deepgram", role: "Streaming STT for instant transcript + intent" },
+      { name: "MorVoice", role: "Backup synth engine for fallback routing" },
+      { name: "WebRTC · PortAudio · JUCE", role: "Sub-200ms capture and streaming" },
+      { name: "VB-Cable · BlackHole · Soundflower", role: "Virtual mic so WhatsApp hears the clone" },
+    ],
+  },
+  {
+    label: "Interface",
+    icon: Volume2,
+    items: [
+      { name: "Electron · Flutter", role: "Cross-platform desktop + mobile shell" },
+      { name: "Hotkey Manager", role: "Global shortcuts for mute, switch, TTS" },
+      { name: "Tutorial mode", role: "Guided onboarding for first-time users" },
+    ],
+  },
+  {
+    label: "Backend & infra",
+    icon: Cloud,
+    items: [
+      { name: "Node.js · Python", role: "Orchestrates mic → AI → virtual driver" },
+      { name: "Firebase · AWS · Azure", role: "Cloud sync + voiceprint storage" },
+      { name: "PostgreSQL · SQLite", role: "Profiles, usage, analytics" },
+    ],
+  },
+  {
+    label: "Analytics",
+    icon: BarChart3,
+    items: [
+      { name: "Mixpanel", role: "Funnel + retention on call flows" },
+      { name: "Firebase Analytics", role: "Usage events and crash reporting" },
+      { name: "Progress bar telemetry", role: "Live subscription burn-down" },
+    ],
+  },
+  {
+    label: "Security & ethics",
+    icon: ShieldCheck,
+    items: [
+      { name: "libsodium · OpenSSL", role: "AES-GCM at rest, hardware-keyed vault" },
+      { name: "Consent workflow", role: "Explicit opt-in before any clone" },
+      { name: "Watermarking", role: "Inaudible signature on every frame" },
+    ],
+  },
+];
+
+function TechStackSection() {
+  return (
+    <section className="mx-auto max-w-7xl px-6 py-24">
+      <div className="mb-14 max-w-2xl">
+        <div className="text-xs uppercase tracking-[0.3em] text-muted-foreground">Under the hood</div>
+        <h2 className="mt-3 font-display text-4xl font-semibold tracking-tight md:text-5xl">
+          The stack powering <span className="text-gradient">Mutex.</span>
+        </h2>
+        <p className="mt-4 text-muted-foreground">A composable pipeline of best-in-class tools — swap any layer without rewriting the rest.</p>
+      </div>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+        {stackGroups.map((g) => (
+          <article key={g.label} className="glass rounded-3xl p-6">
+            <div className="flex items-center gap-3">
+              <div className="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-primary/30 to-accent/30 text-cyan-glow">
+                <g.icon className="h-5 w-5" />
+              </div>
+              <h3 className="font-display text-base font-semibold">{g.label}</h3>
+            </div>
+            <ul className="mt-5 space-y-3">
+              {g.items.map((it) => (
+                <li key={it.name} className="rounded-2xl bg-white/[0.03] p-3">
+                  <div className="font-mono text-xs text-foreground">{it.name}</div>
+                  <div className="mt-1 text-xs text-muted-foreground">{it.role}</div>
+                </li>
+              ))}
+            </ul>
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}
