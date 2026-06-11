@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { Mic, MicOff, Play, Plus, Lock, Globe, ChevronDown, Square, X } from "lucide-react";
+import { Mic, MicOff, Play, Plus, Lock, Globe, ChevronDown, Square, X, Activity, Library, Sliders, ShieldCheck, GraduationCap, BarChart3, Keyboard, Cloud, Languages, CreditCard, Check, ArrowRight, Volume2, Zap, Command } from "lucide-react";
 import voiceOrb from "@/assets/voice-orb.jpg";
 
 export const Route = createFileRoute("/")({
