@@ -135,6 +135,24 @@ function Index() {
         </div>
       </section>
 
+      {/* Latency monitor */}
+      <LatencySection />
+
+      {/* Voice library */}
+      <VoiceLibrarySection />
+
+      {/* Audio controls + Mute toggle */}
+      <ControlsSection />
+
+      {/* WhatsApp routing setup */}
+      <SetupFlowSection />
+
+      {/* Usage / subscription */}
+      <SubscriptionSection />
+
+      {/* Analytics + Hotkeys + Cloud + Translation */}
+      <PowerGridSection />
+
       {/* How it works */}
       <section id="how" className="mx-auto max-w-7xl px-6 py-24">
         <div className="mb-14 max-w-2xl">
