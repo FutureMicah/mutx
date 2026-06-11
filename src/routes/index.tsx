@@ -172,6 +172,9 @@ function Index() {
         </ol>
       </section>
 
+      {/* Tech stack */}
+      <TechStackSection />
+
       {/* Security */}
       <section id="security" className="mx-auto max-w-7xl px-6 py-24">
         <div className="relative overflow-hidden rounded-[2.5rem] glass p-10 md:p-16">
