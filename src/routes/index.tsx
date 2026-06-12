@@ -361,14 +361,19 @@ function Waveform() {
 
 function LatencySection() {
   const [latency, setLatency] = useState(142);
+  const [history, setHistory] = useState<number[]>(() => Array.from({ length: 40 }, () => 110 + Math.random() * 90));
   useEffect(() => {
     const id = setInterval(() => {
-      setLatency(() => Math.round(110 + Math.random() * 90));
+      const next = Math.round(110 + Math.random() * 90);
+      setLatency(next);
+      setHistory((h) => [...h.slice(-39), next]);
     }, 800);
     return () => clearInterval(id);
   }, []);
   const pct = Math.min(100, (latency / 300) * 100);
   const under = latency < 200;
+  const max = 250;
+  const pts = history.map((v, i) => `${(i / (history.length - 1)) * 100},${100 - (Math.min(v, max) / max) * 100}`).join(" ");
   return (
     <section className="mx-auto max-w-7xl px-6 py-24">
       <div className="grid grid-cols-1 gap-10 lg:grid-cols-2 lg:items-center">
