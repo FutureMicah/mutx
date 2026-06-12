@@ -20,16 +20,27 @@ const VOICES = [
   { name: "Nyx", lang: "Spanish · MX", tag: "Deep · Male", gradient: "from-magenta-glow to-destructive" },
 ];
 
-type Plan = { name: string; price: string; usd: number; btc: string; eth: string; usdt: string };
+type Plan = { name: string; minutes: number; usd: number; btc: string; eth: string; usdt: string; tag?: string };
 const PLANS: Plan[] = [
-  { name: "Basic", price: "0.0008 BTC", usd: 9, btc: "0.0008", eth: "0.005", usdt: "9" },
-  { name: "Pro", price: "0.0017 BTC", usd: 19, btc: "0.0017", eth: "0.011", usdt: "19" },
-  { name: "Unlimited", price: "0.0042 BTC", usd: 49, btc: "0.0042", eth: "0.027", usdt: "49" },
+  { name: "1 Hour", minutes: 60, usd: 10, btc: "0.00009", eth: "0.0028", usdt: "10", tag: "Minimum" },
+  { name: "5 Hours", minutes: 300, usd: 40, btc: "0.00036", eth: "0.011", usdt: "40", tag: "Best value" },
+  { name: "Unlimited / 30 days", minutes: 99999, usd: 99, btc: "0.00088", eth: "0.027", usdt: "99" },
 ];
+const TRIAL_SECONDS = 120; // 2 minutes free on signup
+
+function fmtTime(s: number) {
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const ss = s % 60;
+  if (h > 0) return `${h}h ${String(m).padStart(2, "0")}m`;
+  return `${String(m).padStart(2, "0")}:${String(ss).padStart(2, "0")}`;
+}
 
 function Dashboard() {
   const [user, setUser] = useState<{ email: string } | null>(null);
   const [subscribed, setSubscribed] = useState(false);
+  const [planMinutes, setPlanMinutes] = useState(0);
+  const [usedSeconds, setUsedSeconds] = useState(0);
   const [activeVoice, setActiveVoice] = useState(0);
   const [muted, setMuted] = useState(false);
   const [latency, setLatency] = useState(142);
@@ -41,7 +52,26 @@ function Dashboard() {
     const u = localStorage.getItem("mutex_user");
     if (u) setUser(JSON.parse(u));
     setSubscribed(localStorage.getItem("mutex_sub") === "active");
+    setPlanMinutes(Number(localStorage.getItem("mutex_plan_minutes") || 0));
+    setUsedSeconds(Number(localStorage.getItem("mutex_used_seconds") || 0));
   }, []);
+
+  // Live call-time meter: only counts while mic is live (unmuted) and user has remaining time
+  const capacitySeconds = subscribed ? planMinutes * 60 : TRIAL_SECONDS;
+  const remaining = Math.max(0, capacitySeconds - usedSeconds);
+  const exhausted = remaining <= 0;
+
+  useEffect(() => {
+    if (muted || exhausted) return;
+    const id = setInterval(() => {
+      setUsedSeconds((s) => {
+        const next = s + 1;
+        localStorage.setItem("mutex_used_seconds", String(next));
+        return next;
+      });
+    }, 1000);
+    return () => clearInterval(id);
+  }, [muted, exhausted]);
 
   useEffect(() => {
     const id = setInterval(() => {
@@ -53,7 +83,7 @@ function Dashboard() {
   }, []);
 
   useEffect(() => {
-    if (!subscribed) return;
+    if (exhausted) return;
     const onKey = (e: KeyboardEvent) => {
       if (!e.altKey) return;
       const k = e.key.toLowerCase();
@@ -64,7 +94,7 @@ function Dashboard() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [subscribed, muted]);
+  }, [exhausted, muted]);
 
   const flash = (msg: string) => {
     setToast(msg);
@@ -74,13 +104,19 @@ function Dashboard() {
   const subscribe = (plan: Plan) => {
     localStorage.setItem("mutex_sub", "active");
     localStorage.setItem("mutex_plan", plan.name);
+    localStorage.setItem("mutex_plan_minutes", String(plan.minutes));
+    localStorage.setItem("mutex_used_seconds", "0");
     setSubscribed(true);
+    setPlanMinutes(plan.minutes);
+    setUsedSeconds(0);
     flash(`${plan.name} activated`);
   };
 
   const logout = () => {
     localStorage.removeItem("mutex_user");
     localStorage.removeItem("mutex_sub");
+    localStorage.removeItem("mutex_plan_minutes");
+    localStorage.removeItem("mutex_used_seconds");
     window.location.href = "/";
   };
 
@@ -89,14 +125,19 @@ function Dashboard() {
       <main className="min-h-screen grid place-items-center px-6">
         <div className="glass max-w-md rounded-3xl p-10 text-center">
           <h1 className="font-display text-2xl font-semibold">Sign in required</h1>
-          <p className="mt-2 text-sm text-muted-foreground">Create a Mutex account to access the dashboard.</p>
+          <p className="mt-2 text-sm text-muted-foreground">Create a Mutex account to claim your 2 free minutes.</p>
           <Link to="/auth" className="mt-6 inline-flex rounded-full bg-gradient-to-r from-primary to-accent px-6 py-2.5 text-sm font-semibold text-background">Continue to sign in</Link>
         </div>
       </main>
     );
   }
 
-  if (!subscribed) return <SubscribeGate user={user} plans={PLANS} onSubscribe={subscribe} onLogout={logout} />;
+  // Trial exhausted → must subscribe (min 1 hour / $10)
+  if (!subscribed && exhausted) return <SubscribeGate user={user} plans={PLANS} onSubscribe={subscribe} onLogout={logout} reason="trial-exhausted" />;
+  // Subscription used up → renew
+  if (subscribed && exhausted) return <SubscribeGate user={user} plans={PLANS} onSubscribe={subscribe} onLogout={logout} reason="plan-exhausted" />;
+
+
 
   const max = 250;
   const pts = history.map((v, i) => `${(i / (history.length - 1)) * 100},${100 - (Math.min(v, max) / max) * 100}`).join(" ");
@@ -118,16 +159,31 @@ function Dashboard() {
       <section className="mx-auto grid max-w-7xl grid-cols-1 gap-4 px-6 pb-16 lg:grid-cols-3">
         {/* Live status */}
         <div className="glass rounded-3xl p-6 lg:col-span-2">
-          <div className="flex items-center justify-between">
-            <div>
+          <div className="flex items-center justify-between gap-4">
+            <div className="min-w-0">
               <div className="text-xs uppercase tracking-[0.3em] text-muted-foreground">Live session</div>
-              <h2 className="mt-2 font-display text-2xl font-semibold">{muted ? "Passthrough mic" : `Cloned: ${VOICES[activeVoice].name}`}</h2>
+              <h2 className="mt-2 font-display text-2xl font-semibold truncate">{muted ? "Passthrough mic" : `Cloned: ${VOICES[activeVoice].name}`}</h2>
             </div>
-            <button onClick={() => setMuted((m) => !m)} className={`relative grid h-20 w-20 place-items-center rounded-full transition ${muted ? "bg-gradient-to-br from-destructive to-amber-500" : "bg-gradient-to-br from-primary to-accent"}`}>
+            <button onClick={() => setMuted((m) => !m)} className={`relative grid h-20 w-20 shrink-0 place-items-center rounded-full transition ${muted ? "bg-gradient-to-br from-destructive to-amber-500" : "bg-gradient-to-br from-primary to-accent"}`}>
               {muted ? <MicOff className="h-7 w-7 text-background" /> : <Mic className="h-7 w-7 text-background" />}
             </button>
           </div>
+
+          {/* Call time meter */}
           <div className="mt-6 rounded-2xl bg-white/[0.02] p-4 ring-1 ring-white/5">
+            <div className="flex items-center justify-between text-[10px] uppercase tracking-widest text-muted-foreground">
+              <span>{subscribed ? `Plan · ${planMinutes >= 99999 ? "Unmetered" : `${planMinutes} min`}` : "Free trial · 2 min"}</span>
+              <span className="font-mono">{fmtTime(remaining)} left {!muted && !exhausted && <span className="ml-2 inline-flex items-center gap-1 text-cyan-glow"><span className="h-1.5 w-1.5 rounded-full bg-cyan-glow animate-pulse" /> live</span>}</span>
+            </div>
+            <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-white/5">
+              <div className={`h-full rounded-full transition-all ${remaining / capacitySeconds < 0.2 ? "bg-gradient-to-r from-amber-400 to-destructive" : "bg-gradient-to-r from-primary to-accent"}`} style={{ width: `${Math.max(0, (remaining / capacitySeconds) * 100)}%` }} />
+            </div>
+            {!subscribed && (
+              <p className="mt-2 text-[11px] text-muted-foreground">When your 2 free minutes run out, you'll need to subscribe (minimum 1 hour for $10).</p>
+            )}
+          </div>
+
+          <div className="mt-4 rounded-2xl bg-white/[0.02] p-4 ring-1 ring-white/5">
             <div className="mb-2 flex items-center justify-between text-[10px] uppercase tracking-widest text-muted-foreground">
               <span className="flex items-center gap-1.5"><Activity className="h-3 w-3" /> Round trip · {latency}ms</span>
               <span className={`font-mono ${under ? "text-cyan-glow" : "text-destructive"}`}>{under ? "within target" : "over target"}</span>
@@ -145,6 +201,7 @@ function Dashboard() {
             </svg>
           </div>
         </div>
+
 
         {/* Hotkeys */}
         <div className="glass rounded-3xl p-6">
@@ -197,8 +254,8 @@ function Dashboard() {
   );
 }
 
-function SubscribeGate({ user, plans, onSubscribe, onLogout }: { user: { email: string }; plans: Plan[]; onSubscribe: (p: Plan) => void; onLogout: () => void }) {
-  const [picked, setPicked] = useState<Plan>(plans[1]);
+function SubscribeGate({ user, plans, onSubscribe, onLogout, reason = "trial-exhausted" }: { user: { email: string }; plans: Plan[]; onSubscribe: (p: Plan) => void; onLogout: () => void; reason?: "trial-exhausted" | "plan-exhausted" }) {
+  const [picked, setPicked] = useState<Plan>(plans[0]);
   const [chain, setChain] = useState<"btc" | "eth" | "usdt">("btc");
   const addr = {
     btc: "bc1qmutex9k7v3hpklm0xs5e8jq4r2t6yhdcvwxn",
@@ -214,6 +271,13 @@ function SubscribeGate({ user, plans, onSubscribe, onLogout }: { user: { email: 
     setTimeout(() => setCopied(false), 1500);
   };
 
+  const heading = reason === "trial-exhausted"
+    ? "Your 2 free minutes are up."
+    : "Plan minutes exhausted.";
+  const sub = reason === "trial-exhausted"
+    ? "Top up to keep cloning. The minimum is 1 hour of call time for $10 — pay with crypto."
+    : "Add more call time to keep your line live. Minimum 1 hour for $10.";
+
   return (
     <main className="min-h-screen w-full">
       <header className="mx-auto flex max-w-7xl items-center justify-between px-6 py-6">
@@ -225,22 +289,26 @@ function SubscribeGate({ user, plans, onSubscribe, onLogout }: { user: { email: 
       </header>
 
       <section className="mx-auto max-w-5xl px-6 pb-24 pt-6">
-        <div className="text-xs uppercase tracking-[0.3em] text-muted-foreground">Welcome, {user.email}</div>
+        <div className="text-xs uppercase tracking-[0.3em] text-muted-foreground">{user.email}</div>
         <h1 className="mt-3 font-display text-4xl font-semibold tracking-tight md:text-5xl">
-          Activate your plan <span className="text-gradient">with crypto.</span>
+          {heading.split(" ").slice(0, -1).join(" ")} <span className="text-gradient">{heading.split(" ").slice(-1)}</span>
         </h1>
-        <p className="mt-3 max-w-xl text-muted-foreground">Mutex accepts BTC, ETH, and USDT (TRC-20). Pick a plan, send the exact amount, and your dashboard unlocks automatically.</p>
+        <p className="mt-3 max-w-xl text-muted-foreground">{sub}</p>
 
         <div className="mt-10 grid grid-cols-1 gap-4 md:grid-cols-3">
           {plans.map((p) => (
-            <button key={p.name} onClick={() => setPicked(p)} className={`rounded-3xl p-6 text-left transition ${picked.name === p.name ? "bg-gradient-to-b from-primary/15 to-transparent ring-2 ring-cyan-glow" : "glass hover:bg-white/[0.06]"}`}>
+            <button key={p.name} onClick={() => setPicked(p)} className={`relative rounded-3xl p-6 text-left transition ${picked.name === p.name ? "bg-gradient-to-b from-primary/15 to-transparent ring-2 ring-cyan-glow" : "glass hover:bg-white/[0.06]"}`}>
+              {p.tag && <span className="absolute right-5 top-5 rounded-full bg-cyan-glow/20 px-2 py-0.5 text-[10px] text-cyan-glow">{p.tag}</span>}
               <div className="font-display text-lg">{p.name}</div>
-              <div className="mt-2 font-display text-3xl">${p.usd}<span className="text-sm text-muted-foreground">/mo</span></div>
-              <div className="mt-1 font-mono text-xs text-muted-foreground">{p.btc} BTC · {p.eth} ETH</div>
+              <div className="mt-2 font-display text-3xl">${p.usd}</div>
+              <div className="mt-1 text-xs text-muted-foreground">{p.minutes >= 99999 ? "Unmetered · 30 days" : `${p.minutes} min of call time`}</div>
+              <div className="mt-2 font-mono text-[11px] text-muted-foreground">{p.btc} BTC · {p.eth} ETH · {p.usdt} USDT</div>
               {picked.name === p.name && <div className="mt-3 inline-flex items-center gap-1 text-[11px] text-cyan-glow"><Check className="h-3 w-3" /> selected</div>}
             </button>
           ))}
         </div>
+
+
 
         <div className="mt-8 glass rounded-3xl p-8">
           <div className="flex flex-wrap items-center gap-2">
