@@ -51,20 +51,19 @@ function Index() {
     <main className="min-h-screen w-full overflow-x-hidden">
       {/* Top nav */}
       <header className="mx-auto flex max-w-7xl items-center justify-between px-6 py-6">
-        <div className="flex items-center gap-2">
-          <div className="relative grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-primary to-accent shadow-[var(--shadow-glow-cyan)]">
-            <Lock className="h-4 w-4 text-background" strokeWidth={2.5} />
-          </div>
+        <Link to="/" className="flex items-center gap-2.5">
+          <img src={logoAsset.url} alt="Mutex logo" className="h-10 w-10 rounded-xl object-cover mix-blend-screen" />
           <span className="font-display text-xl font-semibold tracking-tight">Mutex</span>
-        </div>
+        </Link>
         <nav className="hidden items-center gap-8 text-sm text-muted-foreground md:flex">
           <a href="#features" className="hover:text-foreground transition">Features</a>
-          <a href="#how" className="hover:text-foreground transition">How it works</a>
+          <a href="#android" className="hover:text-foreground transition">Android</a>
           <a href="#security" className="hover:text-foreground transition">Security</a>
+          <Link to="/dashboard" className="hover:text-foreground transition">Dashboard</Link>
         </nav>
-        <button className="rounded-full glass px-5 py-2 text-sm font-medium hover:bg-white/10 transition">
-          Get early access
-        </button>
+        <Link to="/auth" className="rounded-full glass px-5 py-2 text-sm font-medium hover:bg-white/10 transition">
+          Sign in
+        </Link>
       </header>
 
       {/* Hero */}
