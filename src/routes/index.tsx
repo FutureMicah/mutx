@@ -1,7 +1,8 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
-import { Mic, MicOff, Play, Plus, Lock, Globe, ChevronDown, Square, X, Activity, ShieldCheck, GraduationCap, BarChart3, Keyboard, Cloud, Languages, Check, ArrowRight, Volume2 } from "lucide-react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useEffect, useRef, useState } from "react";
+import { Mic, MicOff, Play, Plus, Lock, Globe, ChevronDown, Square, Activity, ShieldCheck, GraduationCap, BarChart3, Keyboard, Cloud, Languages, Check, ArrowRight, Volume2, Smartphone, Wifi, QrCode } from "lucide-react";
 import voiceOrb from "@/assets/voice-orb.jpg";
+import logoAsset from "@/assets/mutex-logo.jpeg.asset.json";
 
 export const Route = createFileRoute("/")({
   head: () => ({
