@@ -1,0 +1,291 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import { Mic, MicOff, Volume2, Keyboard, Bitcoin, Check, Copy, Activity, Plus, LogOut } from "lucide-react";
+import logoAsset from "@/assets/mutex-logo.jpeg.asset.json";
+
+export const Route = createFileRoute("/dashboard")({
+  head: () => ({
+    meta: [
+      { title: "Dashboard — Mutex" },
+      { name: "description", content: "Manage voices, subscription, hotkeys, and live latency." },
+    ],
+  }),
+  component: Dashboard,
+});
+
+const VOICES = [
+  { name: "Aurora", lang: "English · US", tag: "Warm · Female", gradient: "from-primary to-accent" },
+  { name: "Kael", lang: "Yoruba · NG", tag: "Calm · Male", gradient: "from-accent to-amber-400" },
+  { name: "Sora", lang: "French · FR", tag: "Bright · Neutral", gradient: "from-cyan-glow to-primary" },
+  { name: "Nyx", lang: "Spanish · MX", tag: "Deep · Male", gradient: "from-magenta-glow to-destructive" },
+];
+
+type Plan = { name: string; price: string; usd: number; btc: string; eth: string; usdt: string };
+const PLANS: Plan[] = [
+  { name: "Basic", price: "0.0008 BTC", usd: 9, btc: "0.0008", eth: "0.005", usdt: "9" },
+  { name: "Pro", price: "0.0017 BTC", usd: 19, btc: "0.0017", eth: "0.011", usdt: "19" },
+  { name: "Unlimited", price: "0.0042 BTC", usd: 49, btc: "0.0042", eth: "0.027", usdt: "49" },
+];
+
+function Dashboard() {
+  const [user, setUser] = useState<{ email: string } | null>(null);
+  const [subscribed, setSubscribed] = useState(false);
+  const [activeVoice, setActiveVoice] = useState(0);
+  const [muted, setMuted] = useState(false);
+  const [latency, setLatency] = useState(142);
+  const [history, setHistory] = useState<number[]>(() => Array.from({ length: 40 }, () => 110 + Math.random() * 90));
+  const [tts, setTts] = useState("");
+  const [toast, setToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    const u = localStorage.getItem("mutex_user");
+    if (u) setUser(JSON.parse(u));
+    setSubscribed(localStorage.getItem("mutex_sub") === "active");
+  }, []);
+
+  useEffect(() => {
+    const id = setInterval(() => {
+      const v = Math.round(110 + Math.random() * 90);
+      setLatency(v);
+      setHistory((h) => [...h.slice(-39), v]);
+    }, 700);
+    return () => clearInterval(id);
+  }, []);
+
+  useEffect(() => {
+    if (!subscribed) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.altKey) return;
+      const k = e.key.toLowerCase();
+      if (k === "m") { e.preventDefault(); setMuted((m) => !m); flash(`Mic ${!muted ? "muted" : "live"}`); }
+      else if (e.key === "]") { e.preventDefault(); setActiveVoice((i) => (i + 1) % VOICES.length); flash("Next voice"); }
+      else if (e.key === "[") { e.preventDefault(); setActiveVoice((i) => (i - 1 + VOICES.length) % VOICES.length); flash("Previous voice"); }
+      else if (k === "t") { e.preventDefault(); flash("TTS triggered"); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [subscribed, muted]);
+
+  const flash = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(null), 1400);
+  };
+
+  const subscribe = (plan: Plan) => {
+    localStorage.setItem("mutex_sub", "active");
+    localStorage.setItem("mutex_plan", plan.name);
+    setSubscribed(true);
+    flash(`${plan.name} activated`);
+  };
+
+  const logout = () => {
+    localStorage.removeItem("mutex_user");
+    localStorage.removeItem("mutex_sub");
+    window.location.href = "/";
+  };
+
+  if (!user) {
+    return (
+      <main className="min-h-screen grid place-items-center px-6">
+        <div className="glass max-w-md rounded-3xl p-10 text-center">
+          <h1 className="font-display text-2xl font-semibold">Sign in required</h1>
+          <p className="mt-2 text-sm text-muted-foreground">Create a Mutex account to access the dashboard.</p>
+          <Link to="/auth" className="mt-6 inline-flex rounded-full bg-gradient-to-r from-primary to-accent px-6 py-2.5 text-sm font-semibold text-background">Continue to sign in</Link>
+        </div>
+      </main>
+    );
+  }
+
+  if (!subscribed) return <SubscribeGate user={user} plans={PLANS} onSubscribe={subscribe} onLogout={logout} />;
+
+  const max = 250;
+  const pts = history.map((v, i) => `${(i / (history.length - 1)) * 100},${100 - (Math.min(v, max) / max) * 100}`).join(" ");
+  const under = latency < 200;
+
+  return (
+    <main className="min-h-screen w-full">
+      <header className="mx-auto flex max-w-7xl items-center justify-between px-6 py-6">
+        <Link to="/" className="flex items-center gap-2.5">
+          <img src={logoAsset.url} alt="Mutex" className="h-10 w-10 rounded-xl object-cover mix-blend-screen" />
+          <span className="font-display text-xl font-semibold tracking-tight">Mutex</span>
+        </Link>
+        <div className="flex items-center gap-3 text-sm">
+          <span className="hidden text-muted-foreground md:block">{user.email}</span>
+          <button onClick={logout} className="flex items-center gap-2 rounded-full glass px-4 py-2 hover:bg-white/10"><LogOut className="h-4 w-4" /> Sign out</button>
+        </div>
+      </header>
+
+      <section className="mx-auto grid max-w-7xl grid-cols-1 gap-4 px-6 pb-16 lg:grid-cols-3">
+        {/* Live status */}
+        <div className="glass rounded-3xl p-6 lg:col-span-2">
+          <div className="flex items-center justify-between">
+            <div>
+              <div className="text-xs uppercase tracking-[0.3em] text-muted-foreground">Live session</div>
+              <h2 className="mt-2 font-display text-2xl font-semibold">{muted ? "Passthrough mic" : `Cloned: ${VOICES[activeVoice].name}`}</h2>
+            </div>
+            <button onClick={() => setMuted((m) => !m)} className={`relative grid h-20 w-20 place-items-center rounded-full transition ${muted ? "bg-gradient-to-br from-destructive to-amber-500" : "bg-gradient-to-br from-primary to-accent"}`}>
+              {muted ? <MicOff className="h-7 w-7 text-background" /> : <Mic className="h-7 w-7 text-background" />}
+            </button>
+          </div>
+          <div className="mt-6 rounded-2xl bg-white/[0.02] p-4 ring-1 ring-white/5">
+            <div className="mb-2 flex items-center justify-between text-[10px] uppercase tracking-widest text-muted-foreground">
+              <span className="flex items-center gap-1.5"><Activity className="h-3 w-3" /> Round trip · {latency}ms</span>
+              <span className={`font-mono ${under ? "text-cyan-glow" : "text-destructive"}`}>{under ? "within target" : "over target"}</span>
+            </div>
+            <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="h-28 w-full">
+              <defs>
+                <linearGradient id="dashLat" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="oklch(0.82 0.16 210)" stopOpacity="0.5" />
+                  <stop offset="100%" stopColor="oklch(0.82 0.16 210)" stopOpacity="0" />
+                </linearGradient>
+              </defs>
+              <line x1="0" x2="100" y1={100 - (200 / max) * 100} y2={100 - (200 / max) * 100} stroke="oklch(0.82 0.16 210 / 0.4)" strokeWidth="0.5" strokeDasharray="2 2" />
+              <polyline points={`0,100 ${pts} 100,100`} fill="url(#dashLat)" stroke="none" />
+              <polyline points={pts} fill="none" stroke="oklch(0.82 0.16 210)" strokeWidth="1.2" vectorEffect="non-scaling-stroke" />
+            </svg>
+          </div>
+        </div>
+
+        {/* Hotkeys */}
+        <div className="glass rounded-3xl p-6">
+          <div className="flex items-center gap-2 text-xs uppercase tracking-[0.3em] text-muted-foreground"><Keyboard className="h-4 w-4" /> Global hotkeys</div>
+          <h3 className="mt-2 font-display text-lg font-semibold">Live now</h3>
+          <div className="mt-4 space-y-2 text-xs">
+            {[["Mute / unmute", "Alt + M"], ["Next voice", "Alt + ]"], ["Previous voice", "Alt + ["], ["Speak typed text", "Alt + T"]].map(([l, k]) => (
+              <div key={l} className="flex items-center justify-between rounded-lg bg-white/[0.03] px-3 py-2">
+                <span className="text-muted-foreground">{l}</span>
+                <kbd className="rounded bg-white/10 px-2 py-0.5 font-mono text-[11px]">{k}</kbd>
+              </div>
+            ))}
+          </div>
+          <div className="mt-4 flex items-center gap-2">
+            <input value={tts} onChange={(e) => setTts(e.target.value)} placeholder="Type to speak…" className="w-full rounded-lg bg-white/[0.03] px-3 py-2 text-xs outline-none ring-1 ring-white/5 focus:ring-cyan-glow" />
+            <button onClick={() => { if (tts) { flash(`Speaking: ${tts}`); setTts(""); } }} className="rounded-lg bg-gradient-to-r from-primary to-accent px-3 py-2 text-xs font-semibold text-background">Speak</button>
+          </div>
+        </div>
+
+        {/* Voice library */}
+        <div className="glass rounded-3xl p-6 lg:col-span-3">
+          <div className="mb-4 flex items-center justify-between">
+            <div>
+              <div className="text-xs uppercase tracking-[0.3em] text-muted-foreground">Voice library</div>
+              <h3 className="mt-2 font-display text-2xl font-semibold">Switch mid-call</h3>
+            </div>
+            <button className="inline-flex items-center gap-2 rounded-full glass px-4 py-2 text-xs hover:bg-white/10"><Plus className="h-4 w-4" /> Clone new voice</button>
+          </div>
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">
+            {VOICES.map((v, i) => (
+              <button key={v.name} onClick={() => { setActiveVoice(i); flash(`Switched to ${v.name}`); }} className={`relative overflow-hidden rounded-2xl p-5 text-left transition ${i === activeVoice ? "ring-2 ring-cyan-glow bg-white/[0.04]" : "bg-white/[0.02] hover:bg-white/[0.04]"}`}>
+                <div className={`absolute -right-10 -top-10 h-32 w-32 rounded-full bg-gradient-to-br ${v.gradient} opacity-30 blur-2xl`} />
+                <div className={`grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br ${v.gradient} text-background`}><Volume2 className="h-4 w-4" /></div>
+                <div className="mt-4 font-display text-base font-semibold">{v.name}</div>
+                <div className="mt-0.5 text-[11px] text-muted-foreground">{v.lang}</div>
+                <div className="mt-2 inline-flex rounded-full bg-white/[0.05] px-2 py-0.5 text-[10px] text-muted-foreground">{v.tag}</div>
+                {i === activeVoice && <div className="mt-3 flex items-center gap-1 text-[10px] text-cyan-glow"><span className="h-1.5 w-1.5 rounded-full bg-cyan-glow animate-pulse" /> Active</div>}
+              </button>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {toast && (
+        <div className="fixed bottom-8 left-1/2 -translate-x-1/2 rounded-full glass px-5 py-2.5 text-sm shadow-[var(--shadow-glow-cyan)]">
+          {toast}
+        </div>
+      )}
+    </main>
+  );
+}
+
+function SubscribeGate({ user, plans, onSubscribe, onLogout }: { user: { email: string }; plans: Plan[]; onSubscribe: (p: Plan) => void; onLogout: () => void }) {
+  const [picked, setPicked] = useState<Plan>(plans[1]);
+  const [chain, setChain] = useState<"btc" | "eth" | "usdt">("btc");
+  const addr = {
+    btc: "bc1qmutex9k7v3hpklm0xs5e8jq4r2t6yhdcvwxn",
+    eth: "0x9F4B3a8E2c1Df5e6A7C9b0E4d3F8a5C2b7E1D9F0",
+    usdt: "TMutexUsd9Tq7v4hKpLm0xS5e8jQ4R2T6yHdCv",
+  }[chain];
+  const amount = picked[chain];
+  const [copied, setCopied] = useState(false);
+
+  const copy = () => {
+    navigator.clipboard.writeText(addr);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
+
+  return (
+    <main className="min-h-screen w-full">
+      <header className="mx-auto flex max-w-7xl items-center justify-between px-6 py-6">
+        <Link to="/" className="flex items-center gap-2.5">
+          <img src={logoAsset.url} alt="Mutex" className="h-10 w-10 rounded-xl object-cover mix-blend-screen" />
+          <span className="font-display text-xl font-semibold tracking-tight">Mutex</span>
+        </Link>
+        <button onClick={onLogout} className="flex items-center gap-2 rounded-full glass px-4 py-2 text-sm hover:bg-white/10"><LogOut className="h-4 w-4" /> Sign out</button>
+      </header>
+
+      <section className="mx-auto max-w-5xl px-6 pb-24 pt-6">
+        <div className="text-xs uppercase tracking-[0.3em] text-muted-foreground">Welcome, {user.email}</div>
+        <h1 className="mt-3 font-display text-4xl font-semibold tracking-tight md:text-5xl">
+          Activate your plan <span className="text-gradient">with crypto.</span>
+        </h1>
+        <p className="mt-3 max-w-xl text-muted-foreground">Mutex accepts BTC, ETH, and USDT (TRC-20). Pick a plan, send the exact amount, and your dashboard unlocks automatically.</p>
+
+        <div className="mt-10 grid grid-cols-1 gap-4 md:grid-cols-3">
+          {plans.map((p) => (
+            <button key={p.name} onClick={() => setPicked(p)} className={`rounded-3xl p-6 text-left transition ${picked.name === p.name ? "bg-gradient-to-b from-primary/15 to-transparent ring-2 ring-cyan-glow" : "glass hover:bg-white/[0.06]"}`}>
+              <div className="font-display text-lg">{p.name}</div>
+              <div className="mt-2 font-display text-3xl">${p.usd}<span className="text-sm text-muted-foreground">/mo</span></div>
+              <div className="mt-1 font-mono text-xs text-muted-foreground">{p.btc} BTC · {p.eth} ETH</div>
+              {picked.name === p.name && <div className="mt-3 inline-flex items-center gap-1 text-[11px] text-cyan-glow"><Check className="h-3 w-3" /> selected</div>}
+            </button>
+          ))}
+        </div>
+
+        <div className="mt-8 glass rounded-3xl p-8">
+          <div className="flex flex-wrap items-center gap-2">
+            <Bitcoin className="h-5 w-5 text-cyan-glow" />
+            <span className="font-display text-lg">Pay with crypto</span>
+            <div className="ml-auto flex gap-1 rounded-full bg-white/[0.04] p-1 text-xs">
+              {(["btc", "eth", "usdt"] as const).map((c) => (
+                <button key={c} onClick={() => setChain(c)} className={`rounded-full px-3 py-1 uppercase tracking-wider ${chain === c ? "bg-gradient-to-r from-primary to-accent text-background" : "text-muted-foreground"}`}>{c}</button>
+              ))}
+            </div>
+          </div>
+          <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-[1fr_auto]">
+            <div className="rounded-2xl bg-white/[0.03] p-5">
+              <div className="text-[10px] uppercase tracking-widest text-muted-foreground">Send exactly</div>
+              <div className="mt-1 font-mono text-2xl">{amount} <span className="text-sm uppercase text-muted-foreground">{chain}</span></div>
+              <div className="mt-4 text-[10px] uppercase tracking-widest text-muted-foreground">To address</div>
+              <div className="mt-1 flex items-center gap-2 rounded-lg bg-background/60 px-3 py-2 font-mono text-xs">
+                <span className="truncate">{addr}</span>
+                <button onClick={copy} className="ml-auto shrink-0 rounded-md bg-white/10 px-2 py-1 text-[10px] hover:bg-white/20">{copied ? "copied" : <span className="flex items-center gap-1"><Copy className="h-3 w-3" /> copy</span>}</button>
+              </div>
+              <p className="mt-3 text-[11px] text-muted-foreground">Subscription activates after 1 network confirmation (typically 2–10 minutes).</p>
+            </div>
+            <div className="grid place-items-center rounded-2xl bg-white/[0.03] p-5">
+              <div className="grid h-40 w-40 place-items-center rounded-xl bg-background ring-1 ring-white/10">
+                <QRPlaceholder />
+              </div>
+              <div className="mt-2 text-[10px] text-muted-foreground">Scan with wallet</div>
+            </div>
+          </div>
+          <button onClick={() => onSubscribe(picked)} className="mt-6 w-full rounded-full bg-gradient-to-r from-primary to-accent px-6 py-3 text-sm font-semibold text-background shadow-[var(--shadow-glow-cyan)]">
+            I sent the payment — unlock dashboard
+          </button>
+        </div>
+      </section>
+    </main>
+  );
+}
+
+function QRPlaceholder() {
+  const cells = Array.from({ length: 144 }, (_, i) => ((i * 7919) % 13) > 6);
+  return (
+    <div className="grid grid-cols-12 gap-px p-2">
+      {cells.map((on, i) => (
+        <span key={i} className={`h-2 w-2 ${on ? "bg-foreground" : "bg-transparent"}`} />
+      ))}
+    </div>
+  );
+}
