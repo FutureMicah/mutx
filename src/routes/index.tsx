@@ -81,12 +81,12 @@ function Index() {
             Mutex intercepts your mic in real time, clones your voice with AI, and routes it straight into WhatsApp, Zoom, or any call. Multilingual. Secure. Instant.
           </p>
           <div className="mt-8 flex flex-wrap items-center gap-3">
-            <button className="rounded-full bg-gradient-to-r from-primary to-accent px-6 py-3 text-sm font-semibold text-background shadow-[var(--shadow-glow-cyan)] hover:opacity-90 transition">
-              Try Mutex free
-            </button>
-            <button className="rounded-full glass px-6 py-3 text-sm font-medium hover:bg-white/10 transition">
-              Watch demo
-            </button>
+            <Link to="/auth" className="rounded-full bg-gradient-to-r from-primary to-accent px-6 py-3 text-sm font-semibold text-background shadow-[var(--shadow-glow-cyan)] hover:opacity-90 transition">
+              Create account
+            </Link>
+            <Link to="/dashboard" className="rounded-full glass px-6 py-3 text-sm font-medium hover:bg-white/10 transition">
+              Open dashboard
+            </Link>
           </div>
           <div className="mt-10 flex items-center gap-8 text-xs text-muted-foreground">
             <div>
