@@ -413,7 +413,24 @@ function LatencySection() {
             <div className="absolute top-0 h-full w-px bg-cyan-glow" style={{ left: `${(200 / 300) * 100}%` }} />
             <div className="absolute -top-5 text-[10px] font-mono text-cyan-glow" style={{ left: `${(200 / 300) * 100}%` }}>200ms</div>
           </div>
-          <div className="mt-8 grid grid-cols-4 gap-3 text-xs">
+          <div className="mt-8 rounded-2xl bg-white/[0.02] p-4 ring-1 ring-white/5">
+            <div className="mb-2 flex items-center justify-between text-[10px] uppercase tracking-widest text-muted-foreground">
+              <span>Last 30s</span>
+              <span className="font-mono">target 200ms</span>
+            </div>
+            <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="h-24 w-full">
+              <defs>
+                <linearGradient id="latFill" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="oklch(0.82 0.16 210)" stopOpacity="0.5" />
+                  <stop offset="100%" stopColor="oklch(0.82 0.16 210)" stopOpacity="0" />
+                </linearGradient>
+              </defs>
+              <line x1="0" x2="100" y1={100 - (200 / max) * 100} y2={100 - (200 / max) * 100} stroke="oklch(0.82 0.16 210 / 0.4)" strokeWidth="0.5" strokeDasharray="2 2" />
+              <polyline points={`0,100 ${pts} 100,100`} fill="url(#latFill)" stroke="none" />
+              <polyline points={pts} fill="none" stroke="oklch(0.82 0.16 210)" strokeWidth="1.2" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+            </svg>
+          </div>
+          <div className="mt-6 grid grid-cols-4 gap-3 text-xs">
             {[
               { l: "Capture", v: "12ms" },
               { l: "Encode", v: "18ms" },
