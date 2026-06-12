@@ -230,8 +230,8 @@ function Dashboard() {
   );
 }
 
-function SubscribeGate({ user, plans, onSubscribe, onLogout }: { user: { email: string }; plans: Plan[]; onSubscribe: (p: Plan) => void; onLogout: () => void }) {
-  const [picked, setPicked] = useState<Plan>(plans[1]);
+function SubscribeGate({ user, plans, onSubscribe, onLogout, reason = "trial-exhausted" }: { user: { email: string }; plans: Plan[]; onSubscribe: (p: Plan) => void; onLogout: () => void; reason?: "trial-exhausted" | "plan-exhausted" }) {
+  const [picked, setPicked] = useState<Plan>(plans[0]);
   const [chain, setChain] = useState<"btc" | "eth" | "usdt">("btc");
   const addr = {
     btc: "bc1qmutex9k7v3hpklm0xs5e8jq4r2t6yhdcvwxn",
@@ -247,6 +247,13 @@ function SubscribeGate({ user, plans, onSubscribe, onLogout }: { user: { email: 
     setTimeout(() => setCopied(false), 1500);
   };
 
+  const heading = reason === "trial-exhausted"
+    ? "Your 2 free minutes are up."
+    : "Plan minutes exhausted.";
+  const sub = reason === "trial-exhausted"
+    ? "Top up to keep cloning. The minimum is 1 hour of call time for $10 — pay with crypto."
+    : "Add more call time to keep your line live. Minimum 1 hour for $10.";
+
   return (
     <main className="min-h-screen w-full">
       <header className="mx-auto flex max-w-7xl items-center justify-between px-6 py-6">
@@ -258,22 +265,26 @@ function SubscribeGate({ user, plans, onSubscribe, onLogout }: { user: { email: 
       </header>
 
       <section className="mx-auto max-w-5xl px-6 pb-24 pt-6">
-        <div className="text-xs uppercase tracking-[0.3em] text-muted-foreground">Welcome, {user.email}</div>
+        <div className="text-xs uppercase tracking-[0.3em] text-muted-foreground">{user.email}</div>
         <h1 className="mt-3 font-display text-4xl font-semibold tracking-tight md:text-5xl">
-          Activate your plan <span className="text-gradient">with crypto.</span>
+          {heading.split(" ").slice(0, -1).join(" ")} <span className="text-gradient">{heading.split(" ").slice(-1)}</span>
         </h1>
-        <p className="mt-3 max-w-xl text-muted-foreground">Mutex accepts BTC, ETH, and USDT (TRC-20). Pick a plan, send the exact amount, and your dashboard unlocks automatically.</p>
+        <p className="mt-3 max-w-xl text-muted-foreground">{sub}</p>
 
         <div className="mt-10 grid grid-cols-1 gap-4 md:grid-cols-3">
           {plans.map((p) => (
-            <button key={p.name} onClick={() => setPicked(p)} className={`rounded-3xl p-6 text-left transition ${picked.name === p.name ? "bg-gradient-to-b from-primary/15 to-transparent ring-2 ring-cyan-glow" : "glass hover:bg-white/[0.06]"}`}>
+            <button key={p.name} onClick={() => setPicked(p)} className={`relative rounded-3xl p-6 text-left transition ${picked.name === p.name ? "bg-gradient-to-b from-primary/15 to-transparent ring-2 ring-cyan-glow" : "glass hover:bg-white/[0.06]"}`}>
+              {p.tag && <span className="absolute right-5 top-5 rounded-full bg-cyan-glow/20 px-2 py-0.5 text-[10px] text-cyan-glow">{p.tag}</span>}
               <div className="font-display text-lg">{p.name}</div>
-              <div className="mt-2 font-display text-3xl">${p.usd}<span className="text-sm text-muted-foreground">/mo</span></div>
-              <div className="mt-1 font-mono text-xs text-muted-foreground">{p.btc} BTC · {p.eth} ETH</div>
+              <div className="mt-2 font-display text-3xl">${p.usd}</div>
+              <div className="mt-1 text-xs text-muted-foreground">{p.minutes >= 99999 ? "Unmetered · 30 days" : `${p.minutes} min of call time`}</div>
+              <div className="mt-2 font-mono text-[11px] text-muted-foreground">{p.btc} BTC · {p.eth} ETH · {p.usdt} USDT</div>
               {picked.name === p.name && <div className="mt-3 inline-flex items-center gap-1 text-[11px] text-cyan-glow"><Check className="h-3 w-3" /> selected</div>}
             </button>
           ))}
         </div>
+
+
 
         <div className="mt-8 glass rounded-3xl p-8">
           <div className="flex flex-wrap items-center gap-2">
