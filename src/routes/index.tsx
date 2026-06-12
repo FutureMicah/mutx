@@ -199,7 +199,7 @@ function Index() {
       <footer className="mx-auto max-w-7xl px-6 py-10 text-sm text-muted-foreground">
         <div className="flex flex-col items-start justify-between gap-4 border-t border-border/40 pt-8 md:flex-row md:items-center">
           <div className="flex items-center gap-2">
-            <Lock className="h-4 w-4 text-cyan-glow" />
+            <img src={logoAsset.url} alt="Mutex" className="h-6 w-6 rounded-md object-cover mix-blend-screen" />
             <span>Mutex — Your voice, redefined.</span>
           </div>
           <div className="font-mono text-xs">© {new Date().getFullYear()} Mutex Labs</div>
