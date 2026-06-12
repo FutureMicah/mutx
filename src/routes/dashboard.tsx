@@ -151,16 +151,31 @@ function Dashboard() {
       <section className="mx-auto grid max-w-7xl grid-cols-1 gap-4 px-6 pb-16 lg:grid-cols-3">
         {/* Live status */}
         <div className="glass rounded-3xl p-6 lg:col-span-2">
-          <div className="flex items-center justify-between">
-            <div>
+          <div className="flex items-center justify-between gap-4">
+            <div className="min-w-0">
               <div className="text-xs uppercase tracking-[0.3em] text-muted-foreground">Live session</div>
-              <h2 className="mt-2 font-display text-2xl font-semibold">{muted ? "Passthrough mic" : `Cloned: ${VOICES[activeVoice].name}`}</h2>
+              <h2 className="mt-2 font-display text-2xl font-semibold truncate">{muted ? "Passthrough mic" : `Cloned: ${VOICES[activeVoice].name}`}</h2>
             </div>
-            <button onClick={() => setMuted((m) => !m)} className={`relative grid h-20 w-20 place-items-center rounded-full transition ${muted ? "bg-gradient-to-br from-destructive to-amber-500" : "bg-gradient-to-br from-primary to-accent"}`}>
+            <button onClick={() => setMuted((m) => !m)} className={`relative grid h-20 w-20 shrink-0 place-items-center rounded-full transition ${muted ? "bg-gradient-to-br from-destructive to-amber-500" : "bg-gradient-to-br from-primary to-accent"}`}>
               {muted ? <MicOff className="h-7 w-7 text-background" /> : <Mic className="h-7 w-7 text-background" />}
             </button>
           </div>
+
+          {/* Call time meter */}
           <div className="mt-6 rounded-2xl bg-white/[0.02] p-4 ring-1 ring-white/5">
+            <div className="flex items-center justify-between text-[10px] uppercase tracking-widest text-muted-foreground">
+              <span>{subscribed ? `Plan · ${planMinutes >= 99999 ? "Unmetered" : `${planMinutes} min`}` : "Free trial · 2 min"}</span>
+              <span className="font-mono">{fmtTime(remaining)} left {!muted && !exhausted && <span className="ml-2 inline-flex items-center gap-1 text-cyan-glow"><span className="h-1.5 w-1.5 rounded-full bg-cyan-glow animate-pulse" /> live</span>}</span>
+            </div>
+            <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-white/5">
+              <div className={`h-full rounded-full transition-all ${remaining / capacitySeconds < 0.2 ? "bg-gradient-to-r from-amber-400 to-destructive" : "bg-gradient-to-r from-primary to-accent"}`} style={{ width: `${Math.max(0, (remaining / capacitySeconds) * 100)}%` }} />
+            </div>
+            {!subscribed && (
+              <p className="mt-2 text-[11px] text-muted-foreground">When your 2 free minutes run out, you'll need to subscribe (minimum 1 hour for $10).</p>
+            )}
+          </div>
+
+          <div className="mt-4 rounded-2xl bg-white/[0.02] p-4 ring-1 ring-white/5">
             <div className="mb-2 flex items-center justify-between text-[10px] uppercase tracking-widest text-muted-foreground">
               <span className="flex items-center gap-1.5"><Activity className="h-3 w-3" /> Round trip · {latency}ms</span>
               <span className={`font-mono ${under ? "text-cyan-glow" : "text-destructive"}`}>{under ? "within target" : "over target"}</span>
@@ -178,6 +193,7 @@ function Dashboard() {
             </svg>
           </div>
         </div>
+
 
         {/* Hotkeys */}
         <div className="glass rounded-3xl p-6">
