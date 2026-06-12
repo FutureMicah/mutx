@@ -746,86 +746,66 @@ const steps = [
   { title: "Call app", desc: "WhatsApp & friends hear your cloned voice." },
 ];
 
-const stackGroups = [
-  {
-    label: "Voice & audio",
-    icon: Mic,
-    items: [
-      { name: "Resemble AI", role: "Real-time voice cloning + multilingual synthesis" },
-      { name: "Deepgram", role: "Streaming STT for instant transcript + intent" },
-      { name: "MorVoice", role: "Backup synth engine for fallback routing" },
-      { name: "WebRTC · PortAudio · JUCE", role: "Sub-200ms capture and streaming" },
-      { name: "VB-Cable · BlackHole · Soundflower", role: "Virtual mic so WhatsApp hears the clone" },
-    ],
-  },
-  {
-    label: "Interface",
-    icon: Volume2,
-    items: [
-      { name: "Electron · Flutter", role: "Cross-platform desktop + mobile shell" },
-      { name: "Hotkey Manager", role: "Global shortcuts for mute, switch, TTS" },
-      { name: "Tutorial mode", role: "Guided onboarding for first-time users" },
-    ],
-  },
-  {
-    label: "Backend & infra",
-    icon: Cloud,
-    items: [
-      { name: "Node.js · Python", role: "Orchestrates mic → AI → virtual driver" },
-      { name: "Firebase · AWS · Azure", role: "Cloud sync + voiceprint storage" },
-      { name: "PostgreSQL · SQLite", role: "Profiles, usage, analytics" },
-    ],
-  },
-  {
-    label: "Analytics",
-    icon: BarChart3,
-    items: [
-      { name: "Mixpanel", role: "Funnel + retention on call flows" },
-      { name: "Firebase Analytics", role: "Usage events and crash reporting" },
-      { name: "Progress bar telemetry", role: "Live subscription burn-down" },
-    ],
-  },
-  {
-    label: "Security & ethics",
-    icon: ShieldCheck,
-    items: [
-      { name: "libsodium · OpenSSL", role: "AES-GCM at rest, hardware-keyed vault" },
-      { name: "Consent workflow", role: "Explicit opt-in before any clone" },
-      { name: "Watermarking", role: "Inaudible signature on every frame" },
-    ],
-  },
-];
-
-function TechStackSection() {
+function AndroidCompanionSection() {
   return (
-    <section className="mx-auto max-w-7xl px-6 py-24">
-      <div className="mb-14 max-w-2xl">
-        <div className="text-xs uppercase tracking-[0.3em] text-muted-foreground">Under the hood</div>
-        <h2 className="mt-3 font-display text-4xl font-semibold tracking-tight md:text-5xl">
-          The stack powering <span className="text-gradient">Mutex.</span>
-        </h2>
-        <p className="mt-4 text-muted-foreground">A composable pipeline of best-in-class tools — swap any layer without rewriting the rest.</p>
-      </div>
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-        {stackGroups.map((g) => (
-          <article key={g.label} className="glass rounded-3xl p-6">
-            <div className="flex items-center gap-3">
-              <div className="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-primary/30 to-accent/30 text-cyan-glow">
-                <g.icon className="h-5 w-5" />
+    <section id="android" className="mx-auto max-w-7xl px-6 py-24">
+      <div className="grid grid-cols-1 gap-10 lg:grid-cols-2 lg:items-center">
+        <div>
+          <div className="text-xs uppercase tracking-[0.3em] text-muted-foreground">Android companion</div>
+          <h2 className="mt-3 font-display text-4xl font-semibold tracking-tight md:text-5xl">
+            Your phone is the <span className="text-gradient">mic.</span>
+          </h2>
+          <p className="mt-5 max-w-md text-muted-foreground">
+            Pair the Mutex Android app over the same Wi-Fi. Your phone captures the mic, the cloned stream is routed back into WhatsApp voice notes and live calls through an accessibility-level audio injector.
+          </p>
+          <ol className="mt-6 space-y-3 text-sm">
+            {[
+              { i: QrCode, t: "Scan the pairing QR from the desktop dashboard." },
+              { i: Wifi, t: "Phone streams raw mic over LAN with <40ms hop." },
+              { i: Smartphone, t: "Cloned audio injected as virtual mic in WhatsApp." },
+              { i: ShieldCheck, t: "Per-session token, end-to-end encrypted on link." },
+            ].map((row) => (
+              <li key={row.t} className="flex items-start gap-3 text-muted-foreground">
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-primary/15 text-cyan-glow"><row.i className="h-4 w-4" /></span>
+                <span>{row.t}</span>
+              </li>
+            ))}
+          </ol>
+        </div>
+        <div className="relative">
+          <div className="absolute inset-0 -z-10 blur-3xl">
+            <div className="absolute left-1/4 top-1/4 h-64 w-64 rounded-full bg-accent/30" />
+            <div className="absolute right-1/4 bottom-1/4 h-64 w-64 rounded-full bg-primary/30" />
+          </div>
+          <div className="glass mx-auto flex max-w-md flex-col gap-5 rounded-3xl p-6">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                <span className="h-2 w-2 rounded-full bg-cyan-glow animate-pulse" />
+                Pixel 8 · Mutex companion
               </div>
-              <h3 className="font-display text-base font-semibold">{g.label}</h3>
+              <span className="rounded-full bg-primary/15 px-2 py-0.5 font-mono text-[10px] text-cyan-glow">paired</span>
             </div>
-            <ul className="mt-5 space-y-3">
-              {g.items.map((it) => (
-                <li key={it.name} className="rounded-2xl bg-white/[0.03] p-3">
-                  <div className="font-mono text-xs text-foreground">{it.name}</div>
-                  <div className="mt-1 text-xs text-muted-foreground">{it.role}</div>
-                </li>
-              ))}
-            </ul>
-          </article>
-        ))}
+            <div className="grid grid-cols-2 gap-3">
+              <div className="rounded-2xl bg-white/[0.03] p-4">
+                <div className="text-[10px] uppercase tracking-widest text-muted-foreground">LAN hop</div>
+                <div className="mt-1 font-mono text-2xl">28<span className="text-sm text-muted-foreground">ms</span></div>
+              </div>
+              <div className="rounded-2xl bg-white/[0.03] p-4">
+                <div className="text-[10px] uppercase tracking-widest text-muted-foreground">Battery</div>
+                <div className="mt-1 font-mono text-2xl">87<span className="text-sm text-muted-foreground">%</span></div>
+              </div>
+            </div>
+            <div className="grid place-items-center rounded-2xl bg-gradient-to-br from-primary/15 to-accent/15 p-6">
+              <div className="grid h-32 w-32 place-items-center rounded-2xl bg-background ring-1 ring-white/10">
+                <QrCode className="h-20 w-20 text-foreground" />
+              </div>
+              <div className="mt-3 text-xs text-muted-foreground">Scan to pair a new device</div>
+            </div>
+            <button className="rounded-full bg-gradient-to-r from-primary to-accent px-5 py-2.5 text-sm font-semibold text-background">Route to WhatsApp voice note</button>
+          </div>
+        </div>
       </div>
     </section>
   );
 }
+
