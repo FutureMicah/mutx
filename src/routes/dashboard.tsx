@@ -20,16 +20,19 @@ const VOICES = [
   { name: "Nyx", lang: "Spanish · MX", tag: "Deep · Male", gradient: "from-magenta-glow to-destructive" },
 ];
 
-type Plan = { name: string; price: string; usd: number; btc: string; eth: string; usdt: string };
+type Plan = { name: string; minutes: number; usd: number; btc: string; eth: string; usdt: string; tag?: string };
 const PLANS: Plan[] = [
-  { name: "Basic", price: "0.0008 BTC", usd: 9, btc: "0.0008", eth: "0.005", usdt: "9" },
-  { name: "Pro", price: "0.0017 BTC", usd: 19, btc: "0.0017", eth: "0.011", usdt: "19" },
-  { name: "Unlimited", price: "0.0042 BTC", usd: 49, btc: "0.0042", eth: "0.027", usdt: "49" },
+  { name: "1 Hour", minutes: 60, usd: 10, btc: "0.00009", eth: "0.0028", usdt: "10", tag: "Minimum" },
+  { name: "5 Hours", minutes: 300, usd: 40, btc: "0.00036", eth: "0.011", usdt: "40", tag: "Best value" },
+  { name: "Unlimited / 30 days", minutes: 99999, usd: 99, btc: "0.00088", eth: "0.027", usdt: "99" },
 ];
+const TRIAL_SECONDS = 120; // 2 minutes free on signup
 
 function Dashboard() {
   const [user, setUser] = useState<{ email: string } | null>(null);
   const [subscribed, setSubscribed] = useState(false);
+  const [planMinutes, setPlanMinutes] = useState(0);
+  const [usedSeconds, setUsedSeconds] = useState(0);
   const [activeVoice, setActiveVoice] = useState(0);
   const [muted, setMuted] = useState(false);
   const [latency, setLatency] = useState(142);
@@ -41,7 +44,26 @@ function Dashboard() {
     const u = localStorage.getItem("mutex_user");
     if (u) setUser(JSON.parse(u));
     setSubscribed(localStorage.getItem("mutex_sub") === "active");
+    setPlanMinutes(Number(localStorage.getItem("mutex_plan_minutes") || 0));
+    setUsedSeconds(Number(localStorage.getItem("mutex_used_seconds") || 0));
   }, []);
+
+  // Live call-time meter: only counts while mic is live (unmuted) and user has remaining time
+  const capacitySeconds = subscribed ? planMinutes * 60 : TRIAL_SECONDS;
+  const remaining = Math.max(0, capacitySeconds - usedSeconds);
+  const exhausted = remaining <= 0;
+
+  useEffect(() => {
+    if (muted || exhausted) return;
+    const id = setInterval(() => {
+      setUsedSeconds((s) => {
+        const next = s + 1;
+        localStorage.setItem("mutex_used_seconds", String(next));
+        return next;
+      });
+    }, 1000);
+    return () => clearInterval(id);
+  }, [muted, exhausted]);
 
   useEffect(() => {
     const id = setInterval(() => {
@@ -53,7 +75,7 @@ function Dashboard() {
   }, []);
 
   useEffect(() => {
-    if (!subscribed) return;
+    if (exhausted) return;
     const onKey = (e: KeyboardEvent) => {
       if (!e.altKey) return;
       const k = e.key.toLowerCase();
@@ -64,7 +86,7 @@ function Dashboard() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [subscribed, muted]);
+  }, [exhausted, muted]);
 
   const flash = (msg: string) => {
     setToast(msg);
@@ -74,13 +96,19 @@ function Dashboard() {
   const subscribe = (plan: Plan) => {
     localStorage.setItem("mutex_sub", "active");
     localStorage.setItem("mutex_plan", plan.name);
+    localStorage.setItem("mutex_plan_minutes", String(plan.minutes));
+    localStorage.setItem("mutex_used_seconds", "0");
     setSubscribed(true);
+    setPlanMinutes(plan.minutes);
+    setUsedSeconds(0);
     flash(`${plan.name} activated`);
   };
 
   const logout = () => {
     localStorage.removeItem("mutex_user");
     localStorage.removeItem("mutex_sub");
+    localStorage.removeItem("mutex_plan_minutes");
+    localStorage.removeItem("mutex_used_seconds");
     window.location.href = "/";
   };
 
@@ -89,14 +117,19 @@ function Dashboard() {
       <main className="min-h-screen grid place-items-center px-6">
         <div className="glass max-w-md rounded-3xl p-10 text-center">
           <h1 className="font-display text-2xl font-semibold">Sign in required</h1>
-          <p className="mt-2 text-sm text-muted-foreground">Create a Mutex account to access the dashboard.</p>
+          <p className="mt-2 text-sm text-muted-foreground">Create a Mutex account to claim your 2 free minutes.</p>
           <Link to="/auth" className="mt-6 inline-flex rounded-full bg-gradient-to-r from-primary to-accent px-6 py-2.5 text-sm font-semibold text-background">Continue to sign in</Link>
         </div>
       </main>
     );
   }
 
-  if (!subscribed) return <SubscribeGate user={user} plans={PLANS} onSubscribe={subscribe} onLogout={logout} />;
+  // Trial exhausted → must subscribe (min 1 hour / $10)
+  if (!subscribed && exhausted) return <SubscribeGate user={user} plans={PLANS} onSubscribe={subscribe} onLogout={logout} reason="trial-exhausted" />;
+  // Subscription used up → renew
+  if (subscribed && exhausted) return <SubscribeGate user={user} plans={PLANS} onSubscribe={subscribe} onLogout={logout} reason="plan-exhausted" />;
+
+
 
   const max = 250;
   const pts = history.map((v, i) => `${(i / (history.length - 1)) * 100},${100 - (Math.min(v, max) / max) * 100}`).join(" ");
