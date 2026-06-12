@@ -172,8 +172,9 @@ function Index() {
         </ol>
       </section>
 
-      {/* Tech stack */}
-      <TechStackSection />
+      {/* Android companion */}
+      <AndroidCompanionSection />
+
 
       {/* Security */}
       <section id="security" className="mx-auto max-w-7xl px-6 py-24">
