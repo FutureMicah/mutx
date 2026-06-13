@@ -14,10 +14,10 @@ export const Route = createFileRoute("/dashboard")({
 });
 
 const VOICES = [
-  { name: "Aurora", lang: "English · US", tag: "Warm · Female", gradient: "from-primary to-accent" },
-  { name: "Kael", lang: "Yoruba · NG", tag: "Calm · Male", gradient: "from-accent to-amber-400" },
-  { name: "Sora", lang: "French · FR", tag: "Bright · Neutral", gradient: "from-cyan-glow to-primary" },
-  { name: "Nyx", lang: "Spanish · MX", tag: "Deep · Male", gradient: "from-magenta-glow to-destructive" },
+  { name: "Aurora", lang: "English · US", langCode: "en-US", sample: "Hi, I'm Aurora. This is how I'll sound on your call.", tag: "Warm · Female", gender: "female", gradient: "from-primary to-accent" },
+  { name: "Kael", lang: "Yoruba · NG", langCode: "yo-NG", sample: "Báwo ni? Èmi ni Kael. Mo lè bá ọ sọrọ ní èdè Yorùbá.", tag: "Calm · Male", gender: "male", gradient: "from-accent to-amber-400" },
+  { name: "Sora", lang: "French · FR", langCode: "fr-FR", sample: "Bonjour, je suis Sora. Voici à quoi ressemble ma voix clonée.", tag: "Bright · Neutral", gender: "female", gradient: "from-cyan-glow to-primary" },
+  { name: "Nyx", lang: "Spanish · MX", langCode: "es-MX", sample: "Hola, soy Nyx. Así sonaré en tus llamadas.", tag: "Deep · Male", gender: "male", gradient: "from-magenta-glow to-destructive" },
 ];
 
 type Plan = { name: string; minutes: number; usd: number; btc: string; eth: string; usdt: string; tag?: string };
