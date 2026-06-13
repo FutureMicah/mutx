@@ -264,9 +264,11 @@ function Dashboard() {
               <h2 className="mt-2 font-display text-2xl font-semibold truncate">{muted ? "Passthrough mic" : `Cloned: ${VOICES[activeVoice].name}`}</h2>
             </div>
             <button onClick={() => setMuted((m) => !m)} className={`relative grid h-20 w-20 shrink-0 place-items-center rounded-full transition ${muted ? "bg-gradient-to-br from-destructive to-amber-500" : "bg-gradient-to-br from-primary to-accent"}`}>
+              {!muted && <span className="pointer-events-none absolute inset-0 rounded-full ring-2 ring-cyan-glow/60" style={{ transform: `scale(${1 + level * 0.35})`, opacity: 0.4 + level * 0.6, transition: "transform 80ms linear" }} />}
               {muted ? <MicOff className="h-7 w-7 text-background" /> : <Mic className="h-7 w-7 text-background" />}
             </button>
           </div>
+          {micError && <p className="mt-3 text-xs text-destructive">Mic error: {micError}. Click the mic to retry — your browser must grant microphone access.</p>}
 
           {/* Call time meter */}
           <div className="mt-6 rounded-2xl bg-white/[0.02] p-4 ring-1 ring-white/5">
