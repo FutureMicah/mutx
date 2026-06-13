@@ -336,14 +336,27 @@ function Dashboard() {
           </div>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">
             {VOICES.map((v, i) => (
-              <button key={v.name} onClick={() => { setActiveVoice(i); flash(`Switched to ${v.name}`); }} className={`relative overflow-hidden rounded-2xl p-5 text-left transition ${i === activeVoice ? "ring-2 ring-cyan-glow bg-white/[0.04]" : "bg-white/[0.02] hover:bg-white/[0.04]"}`}>
-                <div className={`absolute -right-10 -top-10 h-32 w-32 rounded-full bg-gradient-to-br ${v.gradient} opacity-30 blur-2xl`} />
-                <div className={`grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br ${v.gradient} text-background`}><Volume2 className="h-4 w-4" /></div>
-                <div className="mt-4 font-display text-base font-semibold">{v.name}</div>
-                <div className="mt-0.5 text-[11px] text-muted-foreground">{v.lang}</div>
-                <div className="mt-2 inline-flex rounded-full bg-white/[0.05] px-2 py-0.5 text-[10px] text-muted-foreground">{v.tag}</div>
-                {i === activeVoice && <div className="mt-3 flex items-center gap-1 text-[10px] text-cyan-glow"><span className="h-1.5 w-1.5 rounded-full bg-cyan-glow animate-pulse" /> Active</div>}
-              </button>
+              <div key={v.name} className={`relative overflow-hidden rounded-2xl p-5 transition ${i === activeVoice ? "ring-2 ring-cyan-glow bg-white/[0.04]" : "bg-white/[0.02] hover:bg-white/[0.04]"}`}>
+                <div className={`pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-gradient-to-br ${v.gradient} opacity-30 blur-2xl`} />
+                <button onClick={() => { setActiveVoice(i); flash(`Switched to ${v.name}`); }} className="block w-full text-left">
+                  <div className={`grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br ${v.gradient} text-background`}><Volume2 className="h-4 w-4" /></div>
+                  <div className="mt-4 font-display text-base font-semibold">{v.name}</div>
+                  <div className="mt-0.5 text-[11px] text-muted-foreground">{v.lang}</div>
+                  <div className="mt-2 inline-flex rounded-full bg-white/[0.05] px-2 py-0.5 text-[10px] text-muted-foreground">{v.tag}</div>
+                </button>
+                <div className="mt-3 flex items-center justify-between gap-2">
+                  {i === activeVoice
+                    ? <div className="flex items-center gap-1 text-[10px] text-cyan-glow"><span className="h-1.5 w-1.5 rounded-full bg-cyan-glow animate-pulse" /> Active</div>
+                    : <span className="text-[10px] text-muted-foreground">Tap to select</span>}
+                  <button
+                    onClick={() => speakingIdx === i ? stopSpeak() : speak(v.sample, i)}
+                    className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-1 text-[10px] font-medium hover:bg-white/20"
+                    aria-label={`Preview ${v.name}`}
+                  >
+                    {speakingIdx === i ? <><Square className="h-3 w-3" /> Stop</> : <><Play className="h-3 w-3" /> Preview</>}
+                  </button>
+                </div>
+              </div>
             ))}
           </div>
         </div>
