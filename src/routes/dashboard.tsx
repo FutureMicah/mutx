@@ -317,9 +317,12 @@ function Dashboard() {
             ))}
           </div>
           <div className="mt-4 flex items-center gap-2">
-            <input value={tts} onChange={(e) => setTts(e.target.value)} placeholder="Type to speak…" className="w-full rounded-lg bg-white/[0.03] px-3 py-2 text-xs outline-none ring-1 ring-white/5 focus:ring-cyan-glow" />
-            <button onClick={() => { if (tts) { flash(`Speaking: ${tts}`); setTts(""); } }} className="rounded-lg bg-gradient-to-r from-primary to-accent px-3 py-2 text-xs font-semibold text-background">Speak</button>
+            <input value={tts} onChange={(e) => setTts(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") handleSpeak(); }} placeholder={`Type to speak as ${VOICES[activeVoice].name}…`} className="w-full rounded-lg bg-white/[0.03] px-3 py-2 text-xs outline-none ring-1 ring-white/5 focus:ring-cyan-glow" />
+            {speakingIdx !== null
+              ? <button onClick={stopSpeak} className="rounded-lg bg-destructive px-3 py-2 text-xs font-semibold text-background inline-flex items-center gap-1"><Square className="h-3 w-3" /> Stop</button>
+              : <button onClick={handleSpeak} className="rounded-lg bg-gradient-to-r from-primary to-accent px-3 py-2 text-xs font-semibold text-background">Speak</button>}
           </div>
+          <p className="mt-2 text-[10px] text-muted-foreground">Uses your browser's neural TTS engine. {systemVoices.length} system voices detected.</p>
         </div>
 
         {/* Voice library */}
