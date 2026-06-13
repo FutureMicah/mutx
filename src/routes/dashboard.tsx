@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
-import { Mic, MicOff, Volume2, Keyboard, Bitcoin, Check, Copy, Activity, Plus, LogOut } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Mic, MicOff, Volume2, Keyboard, Bitcoin, Check, Copy, Activity, Plus, LogOut, Play, Square } from "lucide-react";
 import logoAsset from "@/assets/mutex-logo.jpeg.asset.json";
 
 export const Route = createFileRoute("/dashboard")({
