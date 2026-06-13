@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
-import { Mic, MicOff, Volume2, Keyboard, Bitcoin, Check, Copy, Activity, Plus, LogOut } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Mic, MicOff, Volume2, Keyboard, Bitcoin, Check, Copy, Activity, Plus, LogOut, Play, Square } from "lucide-react";
 import logoAsset from "@/assets/mutex-logo.jpeg.asset.json";
 
 export const Route = createFileRoute("/dashboard")({
@@ -14,10 +14,10 @@ export const Route = createFileRoute("/dashboard")({
 });
 
 const VOICES = [
-  { name: "Aurora", lang: "English · US", tag: "Warm · Female", gradient: "from-primary to-accent" },
-  { name: "Kael", lang: "Yoruba · NG", tag: "Calm · Male", gradient: "from-accent to-amber-400" },
-  { name: "Sora", lang: "French · FR", tag: "Bright · Neutral", gradient: "from-cyan-glow to-primary" },
-  { name: "Nyx", lang: "Spanish · MX", tag: "Deep · Male", gradient: "from-magenta-glow to-destructive" },
+  { name: "Aurora", lang: "English · US", langCode: "en-US", sample: "Hi, I'm Aurora. This is how I'll sound on your call.", tag: "Warm · Female", gender: "female", gradient: "from-primary to-accent" },
+  { name: "Kael", lang: "Yoruba · NG", langCode: "yo-NG", sample: "Báwo ni? Èmi ni Kael. Mo lè bá ọ sọrọ ní èdè Yorùbá.", tag: "Calm · Male", gender: "male", gradient: "from-accent to-amber-400" },
+  { name: "Sora", lang: "French · FR", langCode: "fr-FR", sample: "Bonjour, je suis Sora. Voici à quoi ressemble ma voix clonée.", tag: "Bright · Neutral", gender: "female", gradient: "from-cyan-glow to-primary" },
+  { name: "Nyx", lang: "Spanish · MX", langCode: "es-MX", sample: "Hola, soy Nyx. Así sonaré en tus llamadas.", tag: "Deep · Male", gender: "male", gradient: "from-magenta-glow to-destructive" },
 ];
 
 type Plan = { name: string; minutes: number; usd: number; btc: string; eth: string; usdt: string; tag?: string };
@@ -42,11 +42,18 @@ function Dashboard() {
   const [planMinutes, setPlanMinutes] = useState(0);
   const [usedSeconds, setUsedSeconds] = useState(0);
   const [activeVoice, setActiveVoice] = useState(0);
-  const [muted, setMuted] = useState(false);
+  const [muted, setMuted] = useState(true);
   const [latency, setLatency] = useState(142);
   const [history, setHistory] = useState<number[]>(() => Array.from({ length: 40 }, () => 110 + Math.random() * 90));
   const [tts, setTts] = useState("");
   const [toast, setToast] = useState<string | null>(null);
+  const [speakingIdx, setSpeakingIdx] = useState<number | null>(null);
+  const [micError, setMicError] = useState<string | null>(null);
+  const [systemVoices, setSystemVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const micStreamRef = useRef<MediaStream | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const analyserRef = useRef<AnalyserNode | null>(null);
+  const [level, setLevel] = useState(0);
 
   useEffect(() => {
     const u = localStorage.getItem("mutex_user");
@@ -82,6 +89,98 @@ function Dashboard() {
     return () => clearInterval(id);
   }, []);
 
+  // Load system TTS voices
+  useEffect(() => {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    const load = () => setSystemVoices(window.speechSynthesis.getVoices());
+    load();
+    window.speechSynthesis.onvoiceschanged = load;
+    return () => { window.speechSynthesis.onvoiceschanged = null; };
+  }, []);
+
+  const pickVoice = (langCode: string, gender: string) => {
+    if (!systemVoices.length) return null;
+    const exact = systemVoices.filter((v) => v.lang.toLowerCase() === langCode.toLowerCase());
+    const langOnly = systemVoices.filter((v) => v.lang.toLowerCase().startsWith(langCode.split("-")[0].toLowerCase()));
+    const pool = exact.length ? exact : langOnly.length ? langOnly : systemVoices;
+    const gendered = pool.find((v) => v.name.toLowerCase().includes(gender));
+    return gendered || pool[0];
+  };
+
+  const speak = (text: string, voiceIdx: number) => {
+    if (!text.trim() || typeof window === "undefined" || !("speechSynthesis" in window)) {
+      flash("Speech not supported in this browser");
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const v = VOICES[voiceIdx];
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = v.langCode;
+    const sysVoice = pickVoice(v.langCode, v.gender);
+    if (sysVoice) u.voice = sysVoice;
+    u.rate = 1; u.pitch = 1;
+    u.onstart = () => setSpeakingIdx(voiceIdx);
+    u.onend = () => setSpeakingIdx(null);
+    u.onerror = () => setSpeakingIdx(null);
+    window.speechSynthesis.speak(u);
+  };
+
+  const stopSpeak = () => {
+    if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
+    setSpeakingIdx(null);
+  };
+
+  const handleSpeak = () => {
+    if (!tts.trim()) { flash("Type something first"); return; }
+    speak(tts, activeVoice);
+  };
+
+  // Real mic capture — turns on when unmuted
+  useEffect(() => {
+    let raf = 0;
+    const stop = () => {
+      cancelAnimationFrame(raf);
+      micStreamRef.current?.getTracks().forEach((t) => t.stop());
+      micStreamRef.current = null;
+      audioCtxRef.current?.close().catch(() => {});
+      audioCtxRef.current = null;
+      analyserRef.current = null;
+      setLevel(0);
+    };
+    if (muted || exhausted) { stop(); return; }
+    (async () => {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+        micStreamRef.current = stream;
+        const Ctx: typeof AudioContext = (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext);
+        const ctx = new Ctx();
+        audioCtxRef.current = ctx;
+        const src = ctx.createMediaStreamSource(stream);
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 512;
+        analyserRef.current = analyser;
+        src.connect(analyser);
+        const buf = new Uint8Array(analyser.frequencyBinCount);
+        // Real round-trip latency = AudioContext base latency + output latency
+        const baseMs = Math.round(((ctx.baseLatency || 0) + ((ctx as AudioContext & { outputLatency?: number }).outputLatency || 0)) * 1000);
+        if (baseMs > 0) setLatency(60 + baseMs);
+        const tick = () => {
+          analyser.getByteTimeDomainData(buf);
+          let sum = 0;
+          for (let i = 0; i < buf.length; i++) { const x = (buf[i] - 128) / 128; sum += x * x; }
+          setLevel(Math.min(1, Math.sqrt(sum / buf.length) * 3));
+          raf = requestAnimationFrame(tick);
+        };
+        tick();
+        setMicError(null);
+      } catch (e) {
+        setMicError(e instanceof Error ? e.message : "Mic access denied");
+        setMuted(true);
+      }
+    })();
+    return stop;
+  }, [muted, exhausted]);
+
   useEffect(() => {
     if (exhausted) return;
     const onKey = (e: KeyboardEvent) => {
@@ -90,11 +189,11 @@ function Dashboard() {
       if (k === "m") { e.preventDefault(); setMuted((m) => !m); flash(`Mic ${!muted ? "muted" : "live"}`); }
       else if (e.key === "]") { e.preventDefault(); setActiveVoice((i) => (i + 1) % VOICES.length); flash("Next voice"); }
       else if (e.key === "[") { e.preventDefault(); setActiveVoice((i) => (i - 1 + VOICES.length) % VOICES.length); flash("Previous voice"); }
-      else if (k === "t") { e.preventDefault(); flash("TTS triggered"); }
+      else if (k === "t") { e.preventDefault(); handleSpeak(); }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [exhausted, muted]);
+  }, [exhausted, muted, tts, activeVoice, systemVoices]);
 
   const flash = (msg: string) => {
     setToast(msg);
@@ -165,9 +264,11 @@ function Dashboard() {
               <h2 className="mt-2 font-display text-2xl font-semibold truncate">{muted ? "Passthrough mic" : `Cloned: ${VOICES[activeVoice].name}`}</h2>
             </div>
             <button onClick={() => setMuted((m) => !m)} className={`relative grid h-20 w-20 shrink-0 place-items-center rounded-full transition ${muted ? "bg-gradient-to-br from-destructive to-amber-500" : "bg-gradient-to-br from-primary to-accent"}`}>
+              {!muted && <span className="pointer-events-none absolute inset-0 rounded-full ring-2 ring-cyan-glow/60" style={{ transform: `scale(${1 + level * 0.35})`, opacity: 0.4 + level * 0.6, transition: "transform 80ms linear" }} />}
               {muted ? <MicOff className="h-7 w-7 text-background" /> : <Mic className="h-7 w-7 text-background" />}
             </button>
           </div>
+          {micError && <p className="mt-3 text-xs text-destructive">Mic error: {micError}. Click the mic to retry — your browser must grant microphone access.</p>}
 
           {/* Call time meter */}
           <div className="mt-6 rounded-2xl bg-white/[0.02] p-4 ring-1 ring-white/5">
@@ -216,9 +317,12 @@ function Dashboard() {
             ))}
           </div>
           <div className="mt-4 flex items-center gap-2">
-            <input value={tts} onChange={(e) => setTts(e.target.value)} placeholder="Type to speak…" className="w-full rounded-lg bg-white/[0.03] px-3 py-2 text-xs outline-none ring-1 ring-white/5 focus:ring-cyan-glow" />
-            <button onClick={() => { if (tts) { flash(`Speaking: ${tts}`); setTts(""); } }} className="rounded-lg bg-gradient-to-r from-primary to-accent px-3 py-2 text-xs font-semibold text-background">Speak</button>
+            <input value={tts} onChange={(e) => setTts(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") handleSpeak(); }} placeholder={`Type to speak as ${VOICES[activeVoice].name}…`} className="w-full rounded-lg bg-white/[0.03] px-3 py-2 text-xs outline-none ring-1 ring-white/5 focus:ring-cyan-glow" />
+            {speakingIdx !== null
+              ? <button onClick={stopSpeak} className="rounded-lg bg-destructive px-3 py-2 text-xs font-semibold text-background inline-flex items-center gap-1"><Square className="h-3 w-3" /> Stop</button>
+              : <button onClick={handleSpeak} className="rounded-lg bg-gradient-to-r from-primary to-accent px-3 py-2 text-xs font-semibold text-background">Speak</button>}
           </div>
+          <p className="mt-2 text-[10px] text-muted-foreground">Uses your browser's neural TTS engine. {systemVoices.length} system voices detected.</p>
         </div>
 
         {/* Voice library */}
@@ -232,14 +336,27 @@ function Dashboard() {
           </div>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">
             {VOICES.map((v, i) => (
-              <button key={v.name} onClick={() => { setActiveVoice(i); flash(`Switched to ${v.name}`); }} className={`relative overflow-hidden rounded-2xl p-5 text-left transition ${i === activeVoice ? "ring-2 ring-cyan-glow bg-white/[0.04]" : "bg-white/[0.02] hover:bg-white/[0.04]"}`}>
-                <div className={`absolute -right-10 -top-10 h-32 w-32 rounded-full bg-gradient-to-br ${v.gradient} opacity-30 blur-2xl`} />
-                <div className={`grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br ${v.gradient} text-background`}><Volume2 className="h-4 w-4" /></div>
-                <div className="mt-4 font-display text-base font-semibold">{v.name}</div>
-                <div className="mt-0.5 text-[11px] text-muted-foreground">{v.lang}</div>
-                <div className="mt-2 inline-flex rounded-full bg-white/[0.05] px-2 py-0.5 text-[10px] text-muted-foreground">{v.tag}</div>
-                {i === activeVoice && <div className="mt-3 flex items-center gap-1 text-[10px] text-cyan-glow"><span className="h-1.5 w-1.5 rounded-full bg-cyan-glow animate-pulse" /> Active</div>}
-              </button>
+              <div key={v.name} className={`relative overflow-hidden rounded-2xl p-5 transition ${i === activeVoice ? "ring-2 ring-cyan-glow bg-white/[0.04]" : "bg-white/[0.02] hover:bg-white/[0.04]"}`}>
+                <div className={`pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-gradient-to-br ${v.gradient} opacity-30 blur-2xl`} />
+                <button onClick={() => { setActiveVoice(i); flash(`Switched to ${v.name}`); }} className="block w-full text-left">
+                  <div className={`grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br ${v.gradient} text-background`}><Volume2 className="h-4 w-4" /></div>
+                  <div className="mt-4 font-display text-base font-semibold">{v.name}</div>
+                  <div className="mt-0.5 text-[11px] text-muted-foreground">{v.lang}</div>
+                  <div className="mt-2 inline-flex rounded-full bg-white/[0.05] px-2 py-0.5 text-[10px] text-muted-foreground">{v.tag}</div>
+                </button>
+                <div className="mt-3 flex items-center justify-between gap-2">
+                  {i === activeVoice
+                    ? <div className="flex items-center gap-1 text-[10px] text-cyan-glow"><span className="h-1.5 w-1.5 rounded-full bg-cyan-glow animate-pulse" /> Active</div>
+                    : <span className="text-[10px] text-muted-foreground">Tap to select</span>}
+                  <button
+                    onClick={() => speakingIdx === i ? stopSpeak() : speak(v.sample, i)}
+                    className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-1 text-[10px] font-medium hover:bg-white/20"
+                    aria-label={`Preview ${v.name}`}
+                  >
+                    {speakingIdx === i ? <><Square className="h-3 w-3" /> Stop</> : <><Play className="h-3 w-3" /> Preview</>}
+                  </button>
+                </div>
+              </div>
             ))}
           </div>
         </div>
