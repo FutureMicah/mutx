@@ -89,6 +89,98 @@ function Dashboard() {
     return () => clearInterval(id);
   }, []);
 
+  // Load system TTS voices
+  useEffect(() => {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    const load = () => setSystemVoices(window.speechSynthesis.getVoices());
+    load();
+    window.speechSynthesis.onvoiceschanged = load;
+    return () => { window.speechSynthesis.onvoiceschanged = null; };
+  }, []);
+
+  const pickVoice = (langCode: string, gender: string) => {
+    if (!systemVoices.length) return null;
+    const exact = systemVoices.filter((v) => v.lang.toLowerCase() === langCode.toLowerCase());
+    const langOnly = systemVoices.filter((v) => v.lang.toLowerCase().startsWith(langCode.split("-")[0].toLowerCase()));
+    const pool = exact.length ? exact : langOnly.length ? langOnly : systemVoices;
+    const gendered = pool.find((v) => v.name.toLowerCase().includes(gender));
+    return gendered || pool[0];
+  };
+
+  const speak = (text: string, voiceIdx: number) => {
+    if (!text.trim() || typeof window === "undefined" || !("speechSynthesis" in window)) {
+      flash("Speech not supported in this browser");
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const v = VOICES[voiceIdx];
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = v.langCode;
+    const sysVoice = pickVoice(v.langCode, v.gender);
+    if (sysVoice) u.voice = sysVoice;
+    u.rate = 1; u.pitch = 1;
+    u.onstart = () => setSpeakingIdx(voiceIdx);
+    u.onend = () => setSpeakingIdx(null);
+    u.onerror = () => setSpeakingIdx(null);
+    window.speechSynthesis.speak(u);
+  };
+
+  const stopSpeak = () => {
+    if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
+    setSpeakingIdx(null);
+  };
+
+  const handleSpeak = () => {
+    if (!tts.trim()) { flash("Type something first"); return; }
+    speak(tts, activeVoice);
+  };
+
+  // Real mic capture — turns on when unmuted
+  useEffect(() => {
+    let raf = 0;
+    const stop = () => {
+      cancelAnimationFrame(raf);
+      micStreamRef.current?.getTracks().forEach((t) => t.stop());
+      micStreamRef.current = null;
+      audioCtxRef.current?.close().catch(() => {});
+      audioCtxRef.current = null;
+      analyserRef.current = null;
+      setLevel(0);
+    };
+    if (muted || exhausted) { stop(); return; }
+    (async () => {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+        micStreamRef.current = stream;
+        const Ctx: typeof AudioContext = (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext);
+        const ctx = new Ctx();
+        audioCtxRef.current = ctx;
+        const src = ctx.createMediaStreamSource(stream);
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 512;
+        analyserRef.current = analyser;
+        src.connect(analyser);
+        const buf = new Uint8Array(analyser.frequencyBinCount);
+        // Real round-trip latency = AudioContext base latency + output latency
+        const baseMs = Math.round(((ctx.baseLatency || 0) + ((ctx as AudioContext & { outputLatency?: number }).outputLatency || 0)) * 1000);
+        if (baseMs > 0) setLatency(60 + baseMs);
+        const tick = () => {
+          analyser.getByteTimeDomainData(buf);
+          let sum = 0;
+          for (let i = 0; i < buf.length; i++) { const x = (buf[i] - 128) / 128; sum += x * x; }
+          setLevel(Math.min(1, Math.sqrt(sum / buf.length) * 3));
+          raf = requestAnimationFrame(tick);
+        };
+        tick();
+        setMicError(null);
+      } catch (e) {
+        setMicError(e instanceof Error ? e.message : "Mic access denied");
+        setMuted(true);
+      }
+    })();
+    return stop;
+  }, [muted, exhausted]);
+
   useEffect(() => {
     if (exhausted) return;
     const onKey = (e: KeyboardEvent) => {
@@ -97,11 +189,11 @@ function Dashboard() {
       if (k === "m") { e.preventDefault(); setMuted((m) => !m); flash(`Mic ${!muted ? "muted" : "live"}`); }
       else if (e.key === "]") { e.preventDefault(); setActiveVoice((i) => (i + 1) % VOICES.length); flash("Next voice"); }
       else if (e.key === "[") { e.preventDefault(); setActiveVoice((i) => (i - 1 + VOICES.length) % VOICES.length); flash("Previous voice"); }
-      else if (k === "t") { e.preventDefault(); flash("TTS triggered"); }
+      else if (k === "t") { e.preventDefault(); handleSpeak(); }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [exhausted, muted]);
+  }, [exhausted, muted, tts, activeVoice, systemVoices]);
 
   const flash = (msg: string) => {
     setToast(msg);
