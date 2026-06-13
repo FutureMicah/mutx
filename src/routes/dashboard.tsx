@@ -42,11 +42,18 @@ function Dashboard() {
   const [planMinutes, setPlanMinutes] = useState(0);
   const [usedSeconds, setUsedSeconds] = useState(0);
   const [activeVoice, setActiveVoice] = useState(0);
-  const [muted, setMuted] = useState(false);
+  const [muted, setMuted] = useState(true);
   const [latency, setLatency] = useState(142);
   const [history, setHistory] = useState<number[]>(() => Array.from({ length: 40 }, () => 110 + Math.random() * 90));
   const [tts, setTts] = useState("");
   const [toast, setToast] = useState<string | null>(null);
+  const [speakingIdx, setSpeakingIdx] = useState<number | null>(null);
+  const [micError, setMicError] = useState<string | null>(null);
+  const [systemVoices, setSystemVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const micStreamRef = useRef<MediaStream | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const analyserRef = useRef<AnalyserNode | null>(null);
+  const [level, setLevel] = useState(0);
 
   useEffect(() => {
     const u = localStorage.getItem("mutex_user");
