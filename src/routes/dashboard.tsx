@@ -56,6 +56,8 @@ function Dashboard() {
   const audioCtxRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const [level, setLevel] = useState(0);
+  const [keepAliveOn, setKeepAliveOn] = useState(false);
+  const { active: keepAliveActive, supported: keepAliveSupported } = useKeepAlive(keepAliveOn);
 
   useEffect(() => {
     const u = localStorage.getItem("mutex_user");
