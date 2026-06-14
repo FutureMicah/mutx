@@ -253,8 +253,16 @@ function Dashboard() {
           <img src={logoAsset.url} alt="Mutex" className="h-10 w-10 rounded-xl object-cover mix-blend-screen" />
           <span className="font-display text-xl font-semibold tracking-tight">Mutex</span>
         </Link>
-        <div className="flex items-center gap-3 text-sm">
+        <div className="flex items-center gap-2 text-sm">
           <span className="hidden text-muted-foreground md:block">{user.email}</span>
+          <button
+            onClick={() => { if (!keepAliveSupported) { flash("Keep-alive not supported in this browser"); return; } setKeepAliveOn((v) => !v); flash(`Keep-alive ${!keepAliveOn ? "on" : "off"}`); }}
+            className={`flex items-center gap-2 rounded-full px-4 py-2 transition ${keepAliveOn ? "bg-gradient-to-r from-primary to-accent text-background" : "glass hover:bg-white/10"}`}
+            title="Prevents screen sleep + tab throttling during long calls"
+          >
+            <Zap className={`h-4 w-4 ${keepAliveActive ? "animate-pulse" : ""}`} />
+            <span className="hidden sm:inline">Keep alive{keepAliveOn ? " · on" : ""}</span>
+          </button>
           <button onClick={logout} className="flex items-center gap-2 rounded-full glass px-4 py-2 hover:bg-white/10"><LogOut className="h-4 w-4" /> Sign out</button>
         </div>
       </header>
