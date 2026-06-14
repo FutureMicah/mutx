@@ -372,6 +372,8 @@ function Dashboard() {
             ))}
           </div>
         </div>
+
+        <RecordingHistory activeVoiceName={VOICES[activeVoice].name} />
       </section>
 
       {toast && (
