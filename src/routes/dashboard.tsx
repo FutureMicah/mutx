@@ -1,7 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { Mic, MicOff, Volume2, Keyboard, Bitcoin, Check, Copy, Activity, Plus, LogOut, Play, Square } from "lucide-react";
+import { Mic, MicOff, Volume2, Keyboard, Bitcoin, Check, Copy, Activity, Plus, LogOut, Play, Square, Zap } from "lucide-react";
 import logoAsset from "@/assets/mutex-logo.jpeg.asset.json";
+import { useKeepAlive } from "@/hooks/use-keep-alive";
+import { RecordingHistory } from "@/components/recording-history";
 
 export const Route = createFileRoute("/dashboard")({
   head: () => ({
@@ -54,6 +56,8 @@ function Dashboard() {
   const audioCtxRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const [level, setLevel] = useState(0);
+  const [keepAliveOn, setKeepAliveOn] = useState(false);
+  const { active: keepAliveActive, supported: keepAliveSupported } = useKeepAlive(keepAliveOn);
 
   useEffect(() => {
     const u = localStorage.getItem("mutex_user");
@@ -249,8 +253,16 @@ function Dashboard() {
           <img src={logoAsset.url} alt="Mutex" className="h-10 w-10 rounded-xl object-cover mix-blend-screen" />
           <span className="font-display text-xl font-semibold tracking-tight">Mutex</span>
         </Link>
-        <div className="flex items-center gap-3 text-sm">
+        <div className="flex items-center gap-2 text-sm">
           <span className="hidden text-muted-foreground md:block">{user.email}</span>
+          <button
+            onClick={() => { if (!keepAliveSupported) { flash("Keep-alive not supported in this browser"); return; } setKeepAliveOn((v) => !v); flash(`Keep-alive ${!keepAliveOn ? "on" : "off"}`); }}
+            className={`flex items-center gap-2 rounded-full px-4 py-2 transition ${keepAliveOn ? "bg-gradient-to-r from-primary to-accent text-background" : "glass hover:bg-white/10"}`}
+            title="Prevents screen sleep + tab throttling during long calls"
+          >
+            <Zap className={`h-4 w-4 ${keepAliveActive ? "animate-pulse" : ""}`} />
+            <span className="hidden sm:inline">Keep alive{keepAliveOn ? " · on" : ""}</span>
+          </button>
           <button onClick={logout} className="flex items-center gap-2 rounded-full glass px-4 py-2 hover:bg-white/10"><LogOut className="h-4 w-4" /> Sign out</button>
         </div>
       </header>
@@ -360,6 +372,8 @@ function Dashboard() {
             ))}
           </div>
         </div>
+
+        <RecordingHistory activeVoiceName={VOICES[activeVoice].name} />
       </section>
 
       {toast && (
