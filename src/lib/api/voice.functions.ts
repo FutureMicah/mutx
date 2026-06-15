@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
 // Note: secret names match what's stored in the project (typos preserved).
-const ELEVEN_KEY = () => process.env.ElLEVEL_LABS_API_KEY || process.env.ELEVENLABS_API_KEY;
+const ELEVEN_KEY = () => process.env.ELEVEN_LAB_API_KEY || process.env.ELEVENLABS_API_KEY || process.env.ElLEVEL_LABS_API_KEY;
 const DEEPGRAM_KEY = () => process.env.DEPGRAM_API_KEY || process.env.DEEPGRAM_API_KEY;
 
 const VOICE_PRESETS: Record<string, string> = {
