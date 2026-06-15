@@ -345,7 +345,7 @@ function Dashboard() {
               <div className="text-xs uppercase tracking-[0.3em] text-muted-foreground">Voice library</div>
               <h3 className="mt-2 font-display text-2xl font-semibold">Switch mid-call</h3>
             </div>
-            <button className="inline-flex items-center gap-2 rounded-full glass px-4 py-2 text-xs hover:bg-white/10"><Plus className="h-4 w-4" /> Clone new voice</button>
+            <button onClick={() => { document.getElementById("voice-studio")?.scrollIntoView({ behavior: "smooth", block: "start" }); flash("Record a clip in Voice Studio below"); }} className="inline-flex items-center gap-2 rounded-full glass px-4 py-2 text-xs hover:bg-white/10"><Plus className="h-4 w-4" /> Clone new voice</button>
           </div>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">
             {VOICES.map((v, i) => (

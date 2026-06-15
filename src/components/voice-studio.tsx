@@ -73,7 +73,7 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
   const stopRec = () => { recRef.current?.stop(); recRef.current = null; setRecording(false); };
 
   return (
-    <div className="glass rounded-3xl p-6 lg:col-span-3">
+    <div id="voice-studio" className="glass rounded-3xl p-6 lg:col-span-3 scroll-mt-24">
       <div className="mb-4 flex items-center justify-between">
         <div>
           <div className="text-xs uppercase tracking-[0.3em] text-muted-foreground inline-flex items-center gap-1.5"><Sparkles className="h-3.5 w-3.5" /> Voice studio</div>
