@@ -622,7 +622,7 @@ function SubscriptionSection() {
                 <li key={f} className="flex items-center gap-2 text-muted-foreground"><Check className="h-4 w-4 text-cyan-glow" /> {f}</li>
               ))}
             </ul>
-            <button className={`mt-6 w-full rounded-full px-5 py-2.5 text-sm font-medium transition ${t.highlight ? "bg-gradient-to-r from-primary to-accent text-background hover:opacity-90" : "glass hover:bg-white/10"}`}>{t.cta}</button>
+            <Link to="/auth" className={`mt-6 block w-full rounded-full px-5 py-2.5 text-center text-sm font-medium transition ${t.highlight ? "bg-gradient-to-r from-primary to-accent text-background hover:opacity-90" : "glass hover:bg-white/10"}`}>{t.cta}</Link>
           </div>
         ))}
       </div>
