@@ -53,7 +53,7 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
         stream.getTracks().forEach((t) => t.stop());
         const blob = new Blob(chunksRef.current, { type: mime });
         const buf = await blob.arrayBuffer();
-        const b64 = btoa(String.fromCharCode(...new Uint8Array(buf).subarray(0, 0))) + bufToB64(buf);
+        const b64 = bufToB64(buf);
         setSttBusy(true);
         try {
           const out = await stt({ data: { audioBase64: b64, mime } });
