@@ -489,9 +489,9 @@ function VoiceLibrarySection() {
           </button>
         ))}
       </div>
-      <button className="mt-6 inline-flex items-center gap-2 rounded-full glass px-5 py-2.5 text-sm hover:bg-white/10 transition">
+      <Link to="/dashboard" className="mt-6 inline-flex items-center gap-2 rounded-full glass px-5 py-2.5 text-sm hover:bg-white/10 transition">
         <Plus className="h-4 w-4" /> Add a new voice
-      </button>
+      </Link>
     </section>
   );
 }
