@@ -4,6 +4,7 @@ import { Mic, MicOff, Volume2, Keyboard, Bitcoin, Check, Copy, Activity, Plus, L
 import logoAsset from "@/assets/mutex-logo.jpeg.asset.json";
 import { useKeepAlive } from "@/hooks/use-keep-alive";
 import { RecordingHistory } from "@/components/recording-history";
+import { VoiceStudio } from "@/components/voice-studio";
 
 export const Route = createFileRoute("/dashboard")({
   head: () => ({
@@ -373,6 +374,7 @@ function Dashboard() {
           </div>
         </div>
 
+        <VoiceStudio activeVoiceName={VOICES[activeVoice].name} />
         <RecordingHistory activeVoiceName={VOICES[activeVoice].name} />
       </section>
 
