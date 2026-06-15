@@ -189,9 +189,9 @@ function Index() {
             <p className="mt-5 text-base leading-relaxed text-muted-foreground">
               Voice samples are encrypted at rest, watermarked on the wire, and require explicit consent before any third-party voice is cloned. Mutex logs every session for accountability.
             </p>
-            <button className="mt-8 rounded-full bg-gradient-to-r from-primary to-accent px-6 py-3 text-sm font-semibold text-background shadow-[var(--shadow-glow-cyan)] hover:opacity-90 transition">
-              Read the trust whitepaper
-            </button>
+            <Link to="/auth" className="mt-8 inline-flex rounded-full bg-gradient-to-r from-primary to-accent px-6 py-3 text-sm font-semibold text-background shadow-[var(--shadow-glow-cyan)] hover:opacity-90 transition">
+              Get started securely
+            </Link>
           </div>
         </div>
       </section>
