@@ -5,6 +5,7 @@ import logoAsset from "@/assets/mutex-logo.jpeg.asset.json";
 import { useKeepAlive } from "@/hooks/use-keep-alive";
 import { RecordingHistory } from "@/components/recording-history";
 import { VoiceStudio } from "@/components/voice-studio";
+import { AssistiveTouch, makeDefaultFabActions } from "@/components/assistive-touch";
 
 export const Route = createFileRoute("/dashboard")({
   head: () => ({
@@ -383,6 +384,16 @@ function Dashboard() {
           {toast}
         </div>
       )}
+
+      <AssistiveTouch
+        actions={makeDefaultFabActions({
+          muted,
+          toggleMute: () => { setMuted((m) => !m); flash(`Mic ${!muted ? "muted" : "live"}`); },
+          nextVoice: () => { setActiveVoice((i) => (i + 1) % VOICES.length); flash("Next voice"); },
+          prevVoice: () => { setActiveVoice((i) => (i - 1 + VOICES.length) % VOICES.length); flash("Previous voice"); },
+          openStudio: () => { document.getElementById("voice-studio")?.scrollIntoView({ behavior: "smooth", block: "start" }); },
+        })}
+      />
     </main>
   );
 }
