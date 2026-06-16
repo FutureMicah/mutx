@@ -147,6 +147,13 @@ function Knob({ label, value, onChange, min = 0, max = 1 }: { label: string; val
   );
 }
 
+function pickMime(): string | undefined {
+  const candidates = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4;codecs=mp4a.40.2", "audio/mp4", "audio/aac"];
+  if (typeof MediaRecorder === "undefined") return undefined;
+  for (const c of candidates) { if (MediaRecorder.isTypeSupported(c)) return c; }
+  return undefined;
+}
+
 function bufToB64(buf: ArrayBuffer): string {
   let binary = "";
   const bytes = new Uint8Array(buf);
