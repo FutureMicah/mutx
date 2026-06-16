@@ -52,12 +52,12 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
       rec.ondataavailable = (e) => { if (e.data.size) chunksRef.current.push(e.data); };
       rec.onstop = async () => {
         stream.getTracks().forEach((t) => t.stop());
-        const blob = new Blob(chunksRef.current, { type: mime });
+        const blob = new Blob(chunksRef.current, { type: actualMime });
         const buf = await blob.arrayBuffer();
         const b64 = bufToB64(buf);
         setSttBusy(true);
         try {
-          const out = await stt({ data: { audioBase64: b64, mime } });
+          const out = await stt({ data: { audioBase64: b64, mime: actualMime } });
           setTranscript(out.transcript || "(no speech detected)");
         } catch (e) {
           setErr(e instanceof Error ? e.message : "Transcription failed");
