@@ -45,18 +45,19 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
     setErr(null); setTranscript(null);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
-      const mime = MediaRecorder.isTypeSupported("audio/webm;codecs=opus") ? "audio/webm;codecs=opus" : "audio/webm";
-      const rec = new MediaRecorder(stream, { mimeType: mime });
+      const mime = pickMime();
+      const rec = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+      const actualMime = rec.mimeType || mime || "audio/webm";
       chunksRef.current = [];
       rec.ondataavailable = (e) => { if (e.data.size) chunksRef.current.push(e.data); };
       rec.onstop = async () => {
         stream.getTracks().forEach((t) => t.stop());
-        const blob = new Blob(chunksRef.current, { type: mime });
+        const blob = new Blob(chunksRef.current, { type: actualMime });
         const buf = await blob.arrayBuffer();
         const b64 = bufToB64(buf);
         setSttBusy(true);
         try {
-          const out = await stt({ data: { audioBase64: b64, mime } });
+          const out = await stt({ data: { audioBase64: b64, mime: actualMime } });
           setTranscript(out.transcript || "(no speech detected)");
         } catch (e) {
           setErr(e instanceof Error ? e.message : "Transcription failed");
@@ -144,6 +145,13 @@ function Knob({ label, value, onChange, min = 0, max = 1 }: { label: string; val
       <input type="range" min={min} max={max} step={0.01} value={value} onChange={(e) => onChange(Number(e.target.value))} className="w-full accent-cyan-glow" />
     </label>
   );
+}
+
+function pickMime(): string | undefined {
+  const candidates = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4;codecs=mp4a.40.2", "audio/mp4", "audio/aac"];
+  if (typeof MediaRecorder === "undefined") return undefined;
+  for (const c of candidates) { if (MediaRecorder.isTypeSupported(c)) return c; }
+  return undefined;
 }
 
 function bufToB64(buf: ArrayBuffer): string {
