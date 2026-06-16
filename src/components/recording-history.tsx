@@ -152,7 +152,7 @@ export function RecordingHistory({ activeVoiceName }: { activeVoiceName: string 
   const download = (item: SavedRecording) => {
     const a = document.createElement("a");
     a.href = item.dataUrl;
-    a.download = `${item.voice}-${item.name}.webm`;
+    a.download = `${item.voice}-${item.name}.${item.mime.includes("mp4") ? "m4a" : "webm"}`;
     a.click();
   };
 
