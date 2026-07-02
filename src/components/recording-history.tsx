@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Mic, Square, Play, Trash2, Download, Pause, AlertTriangle } from "lucide-react";
-import { createRecorder, extForMime } from "@/lib/recording";
+import { Mic, Square, Play, Trash2, Download, Pause, AlertTriangle, Sparkles, RefreshCw, CheckCircle2, XCircle } from "lucide-react";
+import { createRecorder, extForMime, humanizeStream, validateAudioBlob, type ValidationResult } from "@/lib/recording";
 
 type SavedRecording = {
   id: string;
@@ -12,6 +12,7 @@ type SavedRecording = {
   ext: string;
   dataUrl: string;
   peaks: number[];
+  humanized?: boolean;
 };
 
 const STORAGE_KEY = "mutex_recordings_v2";
@@ -37,6 +38,14 @@ async function blobToDataUrl(blob: Blob): Promise<string> {
     r.onerror = () => rej(new Error("read failed"));
     r.readAsDataURL(blob);
   });
+}
+function dataUrlToBlob(dataUrl: string): Blob {
+  const [meta, b64] = dataUrl.split(",");
+  const mime = /data:([^;]+)/.exec(meta)?.[1] || "application/octet-stream";
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type: mime });
 }
 async function extractPeaks(blob: Blob, buckets = 64): Promise<number[]> {
   try {
@@ -66,22 +75,34 @@ export function RecordingHistory({ activeVoiceName }: { activeVoiceName: string 
   const [items, setItems] = useState<SavedRecording[]>([]);
   const [recording, setRecording] = useState(false);
   const [elapsed, setElapsed] = useState(0);
-  const [diag, setDiag] = useState<{ state: DiagState; mime?: string; ext?: string; attempts?: string[]; bytes?: number; lastError?: string }>({ state: "idle" });
+  const [humanize, setHumanize] = useState(true);
+  const [diag, setDiag] = useState<{ state: DiagState; mime?: string; ext?: string; attempts?: string[]; bytes?: number; lastError?: string; humanized?: boolean }>({ state: "idle" });
   const [playingId, setPlayingId] = useState<string | null>(null);
+  const [validation, setValidation] = useState<ValidationResult | null>(null);
+  const [validating, setValidating] = useState(false);
   const recRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<BlobPart[]>([]);
   const startRef = useRef(0);
   const tickRef = useRef<number | null>(null);
   const audioElRef = useRef<HTMLAudioElement | null>(null);
+  const humanizeRef = useRef<ReturnType<typeof humanizeStream> | null>(null);
+  const rawStreamRef = useRef<MediaStream | null>(null);
 
   useEffect(() => { setItems(loadAll()); }, []);
 
   const start = async () => {
     setDiag({ state: "requesting-mic" });
+    setValidation(null);
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
-      const { rec, mime, ext, attempts } = createRecorder(stream);
-      setDiag({ state: "recording", mime, ext, attempts });
+      const raw = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      rawStreamRef.current = raw;
+      let recStream: MediaStream = raw;
+      if (humanize) {
+        humanizeRef.current = humanizeStream(raw);
+        recStream = humanizeRef.current.processedStream;
+      }
+      const { rec, mime, ext, attempts } = createRecorder(recStream);
+      setDiag({ state: "recording", mime, ext, attempts, humanized: humanize });
       chunksRef.current = [];
       rec.ondataavailable = (e) => { if (e.data.size) chunksRef.current.push(e.data); };
       rec.onerror = (ev) => {
@@ -89,7 +110,10 @@ export function RecordingHistory({ activeVoiceName }: { activeVoiceName: string 
         setDiag((d) => ({ ...d, state: "error", lastError: message }));
       };
       rec.onstop = async () => {
-        stream.getTracks().forEach((t) => t.stop());
+        raw.getTracks().forEach((t) => t.stop());
+        humanizeRef.current?.dispose();
+        humanizeRef.current = null;
+        rawStreamRef.current = null;
         const blob = new Blob(chunksRef.current, { type: mime });
         setDiag((d) => ({ ...d, state: "encoding", bytes: blob.size }));
         const durationMs = Date.now() - startRef.current;
@@ -101,7 +125,7 @@ export function RecordingHistory({ activeVoiceName }: { activeVoiceName: string 
             voice: activeVoiceName,
             createdAt: Date.now(),
             durationMs, mime, ext: ext || extForMime(mime),
-            dataUrl, peaks,
+            dataUrl, peaks, humanized: humanize,
           };
           const next = [item, ...loadAll()].slice(0, MAX_STORED);
           saveAll(next); setItems(next);
@@ -131,6 +155,8 @@ export function RecordingHistory({ activeVoiceName }: { activeVoiceName: string 
   useEffect(() => () => {
     if (tickRef.current) clearInterval(tickRef.current);
     recRef.current?.stop();
+    humanizeRef.current?.dispose();
+    rawStreamRef.current?.getTracks().forEach((t) => t.stop());
   }, []);
 
   const playToggle = (item: SavedRecording) => {
@@ -153,6 +179,35 @@ export function RecordingHistory({ activeVoiceName }: { activeVoiceName: string 
     a.click();
   };
 
+  // Replay the most recent recording AND revalidate its mime/ext/decodability.
+  // This proves iOS Safari can actually decode the audio/mp4 file we saved.
+  const replayLast = async () => {
+    const last = items[0];
+    if (!last) return;
+    setValidating(true);
+    try {
+      const blob = dataUrlToBlob(last.dataUrl);
+      const result = await validateAudioBlob(blob, last.mime);
+      // reconcile declared ext against the mime we actually stored
+      const expectedExt = extForMime(last.mime);
+      if (expectedExt !== last.ext) {
+        const patched = { ...last, ext: expectedExt };
+        const next = [patched, ...items.slice(1)];
+        saveAll(next); setItems(next);
+      }
+      setValidation(result);
+      if (result.ok) {
+        if (audioElRef.current) audioElRef.current.pause();
+        const a = new Audio(last.dataUrl);
+        audioElRef.current = a;
+        a.onended = () => setPlayingId(null);
+        a.play().then(() => setPlayingId(last.id)).catch(() => setPlayingId(null));
+      }
+    } finally { setValidating(false); }
+  };
+
+  const lastItem = items[0];
+
   return (
     <div className="glass rounded-3xl p-4 sm:p-6 lg:col-span-3">
       <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 sm:flex sm:flex-wrap sm:items-center sm:justify-between">
@@ -172,6 +227,33 @@ export function RecordingHistory({ activeVoiceName }: { activeVoiceName: string 
         )}
       </div>
 
+      {/* Toolbar: humanize toggle + replay-last validator */}
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <button
+          onClick={() => setHumanize((h) => !h)}
+          className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold ring-1 transition ${humanize ? "bg-gradient-to-r from-cyan-glow/80 to-primary text-background ring-transparent" : "bg-white/[0.04] text-muted-foreground ring-white/10 hover:bg-white/[0.08]"}`}
+          title="Auto-gain, warm EQ, presence lift, de-ess, compression"
+        >
+          <Sparkles className="h-3.5 w-3.5" /> Humanize {humanize ? "· on" : "· off"}
+        </button>
+        <button
+          onClick={replayLast}
+          disabled={!lastItem || validating}
+          className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.05] px-3 py-1.5 text-[11px] font-medium text-foreground ring-1 ring-white/10 hover:bg-white/[0.1] disabled:opacity-50"
+          title="Play the newest file and revalidate its mime/extension"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${validating ? "animate-spin" : ""}`} /> Replay last &amp; check
+        </button>
+        {validation && (
+          <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-mono ${validation.ok ? "bg-cyan-glow/10 text-cyan-glow" : "bg-destructive/20 text-destructive"}`}>
+            {validation.ok
+              ? <><CheckCircle2 className="h-3 w-3" /> OK · {validation.mime} · .{validation.ext} · {validation.durationSec.toFixed(1)}s · {validation.channels}ch · {validation.sampleRate}Hz</>
+              : <><XCircle className="h-3 w-3" /> {validation.mime} · .{validation.ext} · {validation.reason}</>
+            }
+          </span>
+        )}
+      </div>
+
       {/* Diagnostics panel — always visible so iOS issues are debuggable */}
       <div className="mb-3 rounded-lg bg-background/40 p-3 text-[11px] ring-1 ring-white/5">
         <div className="mb-1 inline-flex items-center gap-1.5 text-[10px] uppercase tracking-widest text-muted-foreground">
@@ -181,6 +263,7 @@ export function RecordingHistory({ activeVoiceName }: { activeVoiceName: string 
           <dt className="text-muted-foreground">state</dt><dd>{diag.state}</dd>
           <dt className="text-muted-foreground">mime</dt><dd className="truncate">{diag.mime ?? "—"}</dd>
           <dt className="text-muted-foreground">ext</dt><dd>{diag.ext ?? "—"}</dd>
+          <dt className="text-muted-foreground">humanized</dt><dd>{diag.humanized ? "yes" : "no"}</dd>
           <dt className="text-muted-foreground">size</dt><dd>{diag.bytes ? `${diag.bytes} B` : "—"}</dd>
           <dt className="text-muted-foreground">tried</dt><dd className="truncate">{diag.attempts?.join("  →  ") ?? "—"}</dd>
           <dt className="text-muted-foreground">error</dt><dd className="text-destructive break-words">{diag.lastError ?? "—"}</dd>
@@ -197,7 +280,10 @@ export function RecordingHistory({ activeVoiceName }: { activeVoiceName: string 
             <li key={item.id} className="group rounded-2xl bg-white/[0.02] p-3 ring-1 ring-white/5 hover:bg-white/[0.04] sm:p-4">
               <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
                 <div className="min-w-0">
-                  <div className="truncate font-display text-sm font-semibold">{item.name}</div>
+                  <div className="truncate font-display text-sm font-semibold">
+                    {item.name}
+                    {item.humanized && <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-cyan-glow/10 px-1.5 py-[1px] text-[9px] font-medium text-cyan-glow"><Sparkles className="h-2.5 w-2.5" /> HQ</span>}
+                  </div>
                   <div className="mt-0.5 truncate text-[11px] text-muted-foreground">
                     {item.voice} · {fmtDur(item.durationMs)} · .{item.ext}
                   </div>

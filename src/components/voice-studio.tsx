@@ -1,10 +1,11 @@
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { Sparkles, Loader2, Play, Square, Mic, FileText, Wand2, AlertTriangle } from "lucide-react";
-import { synthesizeVoice, transcribeAudio, ACCENT_VOICES } from "@/lib/api/voice.functions";
+import { synthesizeVoice, transcribeAudio, ACCENT_VOICES, VOICE_PROFILES, type VoiceProfile } from "@/lib/api/voice.functions";
 import { createRecorder, bufToB64 } from "@/lib/recording";
 
 type DiagState = "idle" | "requesting-mic" | "recording" | "encoding" | "uploading" | "done" | "error";
+type SttModel = "nova-2" | "nova-2-general" | "nova-2-meeting" | "nova-2-phonecall" | "nova-3" | "enhanced" | "base";
 
 export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
   const synth = useServerFn(synthesizeVoice);
@@ -18,6 +19,7 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
   const [speakerBoost, setSpeakerBoost] = useState(true);
   const [accent, setAccent] = useState<string>("default");
   const [modelId, setModelId] = useState<"eleven_multilingual_v2" | "eleven_turbo_v2_5">("eleven_multilingual_v2");
+  const [activeProfileId, setActiveProfileId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -27,9 +29,41 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
   const [recording, setRecording] = useState(false);
   const [sttBusy, setSttBusy] = useState(false);
   const [transcript, setTranscript] = useState<string | null>(null);
+  const [detectedLang, setDetectedLang] = useState<string | null>(null);
+  const [sttModel, setSttModel] = useState<SttModel>("nova-2");
+  const [sttLang, setSttLang] = useState<string>("en");
+  const [detectLang, setDetectLang] = useState(false);
+  const [diarize, setDiarize] = useState(true);
+  const [smartFormat, setSmartFormat] = useState(true);
+  const [punctuate, setPunctuate] = useState(true);
+  const [utterances, setUtterances] = useState(false);
+  const [fillerWords, setFillerWords] = useState(false);
+  const [numerals, setNumerals] = useState(true);
+  const [profanityFilter, setProfanityFilter] = useState(false);
+  const [keywordsInput, setKeywordsInput] = useState("");
   const [diag, setDiag] = useState<{ state: DiagState; mime?: string; attempts?: string[]; bytes?: number; lastError?: string }>({ state: "idle" });
   const recRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<BlobPart[]>([]);
+
+  const applyProfile = (p: VoiceProfile) => {
+    setAccent(p.accent);
+    setModelId(p.modelId === "eleven_turbo_v2" ? "eleven_turbo_v2_5" : p.modelId);
+    setStability(p.stability);
+    setSimilarity(p.similarity);
+    setStyle(p.style);
+    setSpeed(p.speed);
+    setSpeakerBoost(p.speakerBoost);
+    setActiveProfileId(p.id);
+  };
+
+  const accentsByRegion = useMemo(() => {
+    const groups: Record<string, Array<[string, { id: string; label: string; region: string }]>> = {};
+    for (const entry of Object.entries(ACCENT_VOICES)) {
+      const region = entry[1].region;
+      (groups[region] ||= []).push(entry);
+    }
+    return groups;
+  }, []);
 
   const speak = async () => {
     setErr(null); setBusy(true);
@@ -49,7 +83,7 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
   const stop = () => { audioRef.current?.pause(); setPlaying(false); };
 
   const startRec = async () => {
-    setErr(null); setTranscript(null);
+    setErr(null); setTranscript(null); setDetectedLang(null);
     setDiag({ state: "requesting-mic" });
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
@@ -71,8 +105,17 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
         setSttBusy(true);
         setDiag((d) => ({ ...d, state: "uploading" }));
         try {
-          const out = await stt({ data: { audioBase64: b64, mime } });
+          const keywords = keywordsInput.split(",").map((k) => k.trim()).filter(Boolean).slice(0, 20);
+          const out = await stt({ data: {
+            audioBase64: b64, mime,
+            model: sttModel,
+            language: sttLang, detectLanguage: detectLang,
+            diarize, smartFormat, punctuate, utterances,
+            fillerWords, numerals, profanityFilter,
+            keywords: keywords.length ? keywords : undefined,
+          } });
           setTranscript(out.transcript || "(no speech detected)");
+          setDetectedLang(out.detectedLanguage ?? null);
           setDiag((d) => ({ ...d, state: "done" }));
         } catch (e) {
           const msg = e instanceof Error ? e.message : "Transcription failed";
@@ -100,6 +143,26 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
         <p className="mt-1 text-xs text-muted-foreground">Expressive cloned-voice TTS and pro transcription — active voice: <span className="text-foreground">{activeVoiceName}</span>.</p>
       </div>
 
+      {/* One-tap preset profiles */}
+      <div className="mb-4 rounded-2xl bg-white/[0.02] p-3 ring-1 ring-white/5">
+        <div className="mb-2 flex items-center justify-between">
+          <div className="inline-flex items-center gap-1.5 text-[10px] uppercase tracking-widest text-muted-foreground"><Sparkles className="h-3 w-3" /> One-tap profiles</div>
+          {activeProfileId && <button onClick={() => setActiveProfileId(null)} className="text-[10px] text-muted-foreground hover:text-foreground">Clear</button>}
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {VOICE_PROFILES.map((p) => (
+            <button
+              key={p.id}
+              onClick={() => applyProfile(p)}
+              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium ring-1 transition ${activeProfileId === p.id ? "bg-gradient-to-r from-primary to-accent text-background ring-transparent" : "bg-white/[0.04] text-foreground ring-white/10 hover:bg-white/[0.08]"}`}
+              title={`${ACCENT_VOICES[p.accent]?.label ?? p.accent} · ${p.modelId}`}
+            >
+              <span>{p.emoji}</span> {p.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {/* TTS */}
         <div className="rounded-2xl bg-white/[0.02] p-4 ring-1 ring-white/5">
@@ -115,15 +178,19 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
           <div className="mt-3 grid grid-cols-2 gap-2 text-[10px] uppercase tracking-widest text-muted-foreground">
             <label className="block">
               <div className="mb-1">Accent / character</div>
-              <select value={accent} onChange={(e) => setAccent(e.target.value)} className="w-full rounded-lg bg-background/60 px-2 py-1.5 text-xs normal-case text-foreground ring-1 ring-white/10 focus:ring-cyan-glow">
-                {Object.entries(ACCENT_VOICES).map(([k, v]) => (
-                  <option key={k} value={k} className="bg-background">{v.label}</option>
+              <select value={accent} onChange={(e) => { setAccent(e.target.value); setActiveProfileId(null); }} className="w-full rounded-lg bg-background/60 px-2 py-1.5 text-xs normal-case text-foreground ring-1 ring-white/10 focus:ring-cyan-glow">
+                {Object.entries(accentsByRegion).map(([region, list]) => (
+                  <optgroup key={region} label={region} className="bg-background">
+                    {list.map(([k, v]) => (
+                      <option key={k} value={k} className="bg-background">{v.label}</option>
+                    ))}
+                  </optgroup>
                 ))}
               </select>
             </label>
             <label className="block">
               <div className="mb-1">Model</div>
-              <select value={modelId} onChange={(e) => setModelId(e.target.value as typeof modelId)} className="w-full rounded-lg bg-background/60 px-2 py-1.5 text-xs normal-case text-foreground ring-1 ring-white/10 focus:ring-cyan-glow">
+              <select value={modelId} onChange={(e) => { setModelId(e.target.value as typeof modelId); setActiveProfileId(null); }} className="w-full rounded-lg bg-background/60 px-2 py-1.5 text-xs normal-case text-foreground ring-1 ring-white/10 focus:ring-cyan-glow">
                 <option value="eleven_multilingual_v2" className="bg-background">Multilingual v2 · most human</option>
                 <option value="eleven_turbo_v2_5" className="bg-background">Turbo v2.5 · low latency</option>
               </select>
@@ -131,14 +198,14 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
           </div>
 
           <div className="mt-3 grid grid-cols-2 gap-3 text-[10px] uppercase tracking-widest text-muted-foreground sm:grid-cols-4">
-            <Knob label="Stability" value={stability} onChange={setStability} />
-            <Knob label="Similarity" value={similarity} onChange={setSimilarity} />
-            <Knob label="Style" value={style} onChange={setStyle} />
-            <Knob label="Speed" value={speed} min={0.7} max={1.2} onChange={setSpeed} />
+            <Knob label="Stability" value={stability} onChange={(n) => { setStability(n); setActiveProfileId(null); }} />
+            <Knob label="Similarity" value={similarity} onChange={(n) => { setSimilarity(n); setActiveProfileId(null); }} />
+            <Knob label="Style" value={style} onChange={(n) => { setStyle(n); setActiveProfileId(null); }} />
+            <Knob label="Speed" value={speed} min={0.7} max={1.2} onChange={(n) => { setSpeed(n); setActiveProfileId(null); }} />
           </div>
 
           <label className="mt-3 flex items-center gap-2 text-[11px] text-muted-foreground">
-            <input type="checkbox" checked={speakerBoost} onChange={(e) => setSpeakerBoost(e.target.checked)} className="accent-cyan-glow" />
+            <input type="checkbox" checked={speakerBoost} onChange={(e) => { setSpeakerBoost(e.target.checked); setActiveProfileId(null); }} className="accent-cyan-glow" />
             Speaker boost (clarity + presence)
           </label>
 
@@ -157,6 +224,59 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
         {/* STT */}
         <div className="rounded-2xl bg-white/[0.02] p-4 ring-1 ring-white/5">
           <div className="mb-2 inline-flex items-center gap-1.5 text-xs uppercase tracking-widest text-muted-foreground"><FileText className="h-3.5 w-3.5" /> Transcribe</div>
+
+          {/* Extended STT settings */}
+          <div className="mb-3 grid grid-cols-2 gap-2 text-[10px] uppercase tracking-widest text-muted-foreground">
+            <label className="block">
+              <div className="mb-1">Model</div>
+              <select value={sttModel} onChange={(e) => setSttModel(e.target.value as SttModel)} className="w-full rounded-lg bg-background/60 px-2 py-1.5 text-xs normal-case text-foreground ring-1 ring-white/10 focus:ring-cyan-glow">
+                <option value="nova-3" className="bg-background">Nova-3 · latest</option>
+                <option value="nova-2" className="bg-background">Nova-2 · balanced</option>
+                <option value="nova-2-meeting" className="bg-background">Nova-2 · meeting</option>
+                <option value="nova-2-phonecall" className="bg-background">Nova-2 · phone call</option>
+                <option value="enhanced" className="bg-background">Enhanced</option>
+                <option value="base" className="bg-background">Base · fastest</option>
+              </select>
+            </label>
+            <label className="block">
+              <div className="mb-1">Language</div>
+              <select value={sttLang} onChange={(e) => setSttLang(e.target.value)} disabled={detectLang} className="w-full rounded-lg bg-background/60 px-2 py-1.5 text-xs normal-case text-foreground ring-1 ring-white/10 focus:ring-cyan-glow disabled:opacity-50">
+                <option value="en" className="bg-background">English</option>
+                <option value="es" className="bg-background">Spanish</option>
+                <option value="fr" className="bg-background">French</option>
+                <option value="de" className="bg-background">German</option>
+                <option value="it" className="bg-background">Italian</option>
+                <option value="pt" className="bg-background">Portuguese</option>
+                <option value="nl" className="bg-background">Dutch</option>
+                <option value="ja" className="bg-background">Japanese</option>
+                <option value="ko" className="bg-background">Korean</option>
+                <option value="zh" className="bg-background">Chinese</option>
+                <option value="hi" className="bg-background">Hindi</option>
+                <option value="ru" className="bg-background">Russian</option>
+                <option value="ar" className="bg-background">Arabic</option>
+                <option value="tr" className="bg-background">Turkish</option>
+                <option value="sv" className="bg-background">Swedish</option>
+                <option value="pl" className="bg-background">Polish</option>
+              </select>
+            </label>
+          </div>
+
+          <div className="mb-3 grid grid-cols-2 gap-1.5 text-[11px] text-muted-foreground sm:grid-cols-3">
+            <Toggle label="Auto-detect" checked={detectLang} onChange={setDetectLang} />
+            <Toggle label="Diarize" checked={diarize} onChange={setDiarize} />
+            <Toggle label="Smart format" checked={smartFormat} onChange={setSmartFormat} />
+            <Toggle label="Punctuate" checked={punctuate} onChange={setPunctuate} />
+            <Toggle label="Utterances" checked={utterances} onChange={setUtterances} />
+            <Toggle label="Numerals" checked={numerals} onChange={setNumerals} />
+            <Toggle label="Filler words" checked={fillerWords} onChange={setFillerWords} />
+            <Toggle label="Profanity filter" checked={profanityFilter} onChange={setProfanityFilter} />
+          </div>
+
+          <label className="mb-3 block text-[10px] uppercase tracking-widest text-muted-foreground">
+            <div className="mb-1">Boost keywords (comma-separated)</div>
+            <input value={keywordsInput} onChange={(e) => setKeywordsInput(e.target.value)} placeholder="e.g. Mutex, ElevenLabs, Deepgram" className="w-full rounded-lg bg-background/60 px-2 py-1.5 text-xs normal-case text-foreground ring-1 ring-white/10 focus:ring-cyan-glow" />
+          </label>
+
           <div className="flex flex-wrap items-center gap-2">
             {recording ? (
               <button onClick={stopRec} className="inline-flex items-center gap-1.5 rounded-full bg-destructive px-4 py-2 text-xs font-semibold text-background"><Square className="h-3.5 w-3.5" /> Stop &amp; transcribe</button>
@@ -165,7 +285,8 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
                 {sttBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Mic className="h-3.5 w-3.5" />} {sttBusy ? "Transcribing…" : "Record clip"}
               </button>
             )}
-            <span className="text-[10px] text-muted-foreground">Deepgram nova-2 · smart format</span>
+            <span className="text-[10px] text-muted-foreground">Deepgram · {sttModel}</span>
+            {detectedLang && <span className="rounded-full bg-cyan-glow/10 px-2 py-0.5 text-[10px] font-mono text-cyan-glow">detected: {detectedLang}</span>}
           </div>
           <div className="mt-3 min-h-[88px] rounded-lg bg-background/40 px-3 py-2 text-sm ring-1 ring-white/5">
             {transcript ? <p className="whitespace-pre-wrap">{transcript}</p> : <p className="text-xs text-muted-foreground">Transcripts appear here. Tap record, speak, hit stop.</p>}
@@ -200,6 +321,15 @@ function Knob({ label, value, onChange, min = 0, max = 1 }: { label: string; val
         <span className="font-mono text-[10px] normal-case text-foreground">{value.toFixed(2)}</span>
       </div>
       <input type="range" min={min} max={max} step={0.01} value={value} onChange={(e) => onChange(Number(e.target.value))} className="w-full accent-cyan-glow" />
+    </label>
+  );
+}
+
+function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (b: boolean) => void }) {
+  return (
+    <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-white/[0.03] px-2 py-1.5 ring-1 ring-white/5 hover:bg-white/[0.06]">
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="accent-cyan-glow" />
+      <span className="truncate">{label}</span>
     </label>
   );
 }
