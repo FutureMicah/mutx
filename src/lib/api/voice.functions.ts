@@ -261,10 +261,23 @@ export const transcribeAudio = createServerFn({ method: "POST" })
     }
     const json = (await res.json()) as {
       results?: {
-        channels?: Array<{ alternatives?: Array<{ transcript?: string; confidence?: number }>; detected_language?: string }>;
+        channels?: Array<{
+          alternatives?: Array<{
+            transcript?: string;
+            confidence?: number;
+            words?: Array<{ word: string; punctuated_word?: string; start: number; end: number; confidence: number; speaker?: number }>;
+          }>;
+          detected_language?: string;
+        }>;
       };
     };
     const alt = json.results?.channels?.[0]?.alternatives?.[0];
     const detected = json.results?.channels?.[0]?.detected_language;
-    return { transcript: alt?.transcript ?? "", confidence: alt?.confidence ?? 0, detectedLanguage: detected };
+    return {
+      transcript: alt?.transcript ?? "",
+      confidence: alt?.confidence ?? 0,
+      detectedLanguage: detected,
+      words: alt?.words ?? [],
+    };
   });
+
