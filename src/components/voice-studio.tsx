@@ -1,11 +1,47 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { Sparkles, Loader2, Play, Square, Mic, FileText, Wand2, AlertTriangle } from "lucide-react";
-import { synthesizeVoice, transcribeAudio, ACCENT_VOICES, VOICE_PROFILES, type VoiceProfile } from "@/lib/api/voice.functions";
+import { Sparkles, Loader2, Play, Square, Mic, FileText, Wand2, AlertTriangle, Save, RotateCcw } from "lucide-react";
+import { synthesizeVoice, transcribeAudio, ACCENT_VOICES, VOICE_PROFILES, STT_LANGUAGES, type VoiceProfile } from "@/lib/api/voice.functions";
 import { createRecorder, bufToB64 } from "@/lib/recording";
 
 type DiagState = "idle" | "requesting-mic" | "recording" | "encoding" | "uploading" | "done" | "error";
 type SttModel = "nova-2" | "nova-2-general" | "nova-2-meeting" | "nova-2-phonecall" | "nova-3" | "enhanced" | "base";
+type Word = { word: string; punctuated_word?: string; start: number; end: number; confidence: number; speaker?: number };
+
+type SttPreset = {
+  model: SttModel;
+  language: string;
+  detectLanguage: boolean;
+  keywords: string;
+  diarize: boolean;
+  smartFormat: boolean;
+  punctuate: boolean;
+  utterances: boolean;
+  fillerWords: boolean;
+  numerals: boolean;
+  profanityFilter: boolean;
+};
+
+const PRESETS_KEY = "mutex_stt_presets_v1";
+const DEFAULT_PRESET: SttPreset = {
+  model: "nova-2", language: "en", detectLanguage: false, keywords: "",
+  diarize: true, smartFormat: true, punctuate: true, utterances: false,
+  fillerWords: false, numerals: true, profanityFilter: false,
+};
+
+function loadPresets(): Record<string, SttPreset> {
+  try { return JSON.parse(localStorage.getItem(PRESETS_KEY) || "{}"); } catch { return {}; }
+}
+function savePresets(all: Record<string, SttPreset>) {
+  try { localStorage.setItem(PRESETS_KEY, JSON.stringify(all)); } catch { /* quota */ }
+}
+
+function confidenceClass(c: number): string {
+  if (c >= 0.95) return "text-foreground";
+  if (c >= 0.85) return "text-foreground/90 bg-cyan-glow/5";
+  if (c >= 0.7)  return "text-amber-300 bg-amber-400/10 underline decoration-dotted decoration-amber-300/60";
+  return "text-destructive bg-destructive/15 underline decoration-wavy decoration-destructive/70";
+}
 
 export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
   const synth = useServerFn(synthesizeVoice);
@@ -25,13 +61,21 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
   const [playing, setPlaying] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
-  // STT + diagnostics
+  // Per-voice STT preset — persisted per activeVoiceName
+  const [presets, setPresets] = useState<Record<string, SttPreset>>({});
+  useEffect(() => { setPresets(loadPresets()); }, []);
+  const currentPreset: SttPreset = presets[activeVoiceName] ?? DEFAULT_PRESET;
+
+  // STT state (derived from currentPreset on voice change)
   const [recording, setRecording] = useState(false);
   const [sttBusy, setSttBusy] = useState(false);
   const [transcript, setTranscript] = useState<string | null>(null);
+  const [words, setWords] = useState<Word[]>([]);
+  const [selectedWordIdx, setSelectedWordIdx] = useState<number | null>(null);
+  const [overallConfidence, setOverallConfidence] = useState<number | null>(null);
   const [detectedLang, setDetectedLang] = useState<string | null>(null);
-  const [sttModel, setSttModel] = useState<SttModel>("nova-2");
-  const [sttLang, setSttLang] = useState<string>("en");
+  const [sttModel, setSttModel] = useState<SttModel>(DEFAULT_PRESET.model);
+  const [sttLang, setSttLang] = useState<string>(DEFAULT_PRESET.language);
   const [detectLang, setDetectLang] = useState(false);
   const [diarize, setDiarize] = useState(true);
   const [smartFormat, setSmartFormat] = useState(true);
@@ -41,49 +85,73 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
   const [numerals, setNumerals] = useState(true);
   const [profanityFilter, setProfanityFilter] = useState(false);
   const [keywordsInput, setKeywordsInput] = useState("");
+  const [presetSavedAt, setPresetSavedAt] = useState<number | null>(null);
   const [diag, setDiag] = useState<{ state: DiagState; mime?: string; attempts?: string[]; bytes?: number; lastError?: string }>({ state: "idle" });
   const recRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<BlobPart[]>([]);
 
+  // Load preset whenever voice changes
+  useEffect(() => {
+    const p = presets[activeVoiceName] ?? DEFAULT_PRESET;
+    setSttModel(p.model); setSttLang(p.language); setDetectLang(p.detectLanguage);
+    setKeywordsInput(p.keywords); setDiarize(p.diarize); setSmartFormat(p.smartFormat);
+    setPunctuate(p.punctuate); setUtterances(p.utterances);
+    setFillerWords(p.fillerWords); setNumerals(p.numerals); setProfanityFilter(p.profanityFilter);
+    setPresetSavedAt(null);
+  }, [activeVoiceName, presets]);
+
   const applyProfile = (p: VoiceProfile) => {
     setAccent(p.accent);
     setModelId(p.modelId === "eleven_turbo_v2" ? "eleven_turbo_v2_5" : p.modelId);
-    setStability(p.stability);
-    setSimilarity(p.similarity);
-    setStyle(p.style);
-    setSpeed(p.speed);
-    setSpeakerBoost(p.speakerBoost);
-    setActiveProfileId(p.id);
+    setStability(p.stability); setSimilarity(p.similarity); setStyle(p.style);
+    setSpeed(p.speed); setSpeakerBoost(p.speakerBoost); setActiveProfileId(p.id);
+  };
+
+  const savePresetForVoice = () => {
+    const next = { ...loadPresets(), [activeVoiceName]: {
+      model: sttModel, language: sttLang, detectLanguage: detectLang, keywords: keywordsInput,
+      diarize, smartFormat, punctuate, utterances, fillerWords, numerals, profanityFilter,
+    } };
+    savePresets(next); setPresets(next); setPresetSavedAt(Date.now());
+  };
+  const resetPresetForVoice = () => {
+    const next = { ...loadPresets() };
+    delete next[activeVoiceName];
+    savePresets(next); setPresets(next);
   };
 
   const accentsByRegion = useMemo(() => {
     const groups: Record<string, Array<[string, { id: string; label: string; region: string }]>> = {};
     for (const entry of Object.entries(ACCENT_VOICES)) {
-      const region = entry[1].region;
-      (groups[region] ||= []).push(entry);
+      (groups[entry[1].region] ||= []).push(entry);
     }
     return groups;
   }, []);
+
+  const lowConfidenceCount = useMemo(() => words.filter((w) => w.confidence < 0.85).length, [words]);
+  const isDirtyVsPreset = useMemo(() => {
+    const p = currentPreset;
+    return p.model !== sttModel || p.language !== sttLang || p.detectLanguage !== detectLang
+      || p.keywords !== keywordsInput || p.diarize !== diarize || p.smartFormat !== smartFormat
+      || p.punctuate !== punctuate || p.utterances !== utterances || p.fillerWords !== fillerWords
+      || p.numerals !== numerals || p.profanityFilter !== profanityFilter;
+  }, [currentPreset, sttModel, sttLang, detectLang, keywordsInput, diarize, smartFormat, punctuate, utterances, fillerWords, numerals, profanityFilter]);
 
   const speak = async () => {
     setErr(null); setBusy(true);
     try {
       const { audioBase64, mime } = await synth({ data: { text, voiceName: activeVoiceName, accent, stability, similarity, style, speakerBoost, speed, modelId } });
       const a = new Audio(`data:${mime};base64,${audioBase64}`);
-      audioRef.current?.pause();
-      audioRef.current = a;
+      audioRef.current?.pause(); audioRef.current = a;
       a.onended = () => setPlaying(false);
-      await a.play();
-      setPlaying(true);
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : "TTS failed");
-    } finally { setBusy(false); }
+      await a.play(); setPlaying(true);
+    } catch (e) { setErr(e instanceof Error ? e.message : "TTS failed"); }
+    finally { setBusy(false); }
   };
-
   const stop = () => { audioRef.current?.pause(); setPlaying(false); };
 
   const startRec = async () => {
-    setErr(null); setTranscript(null); setDetectedLang(null);
+    setErr(null); setTranscript(null); setWords([]); setSelectedWordIdx(null); setDetectedLang(null); setOverallConfidence(null);
     setDiag({ state: "requesting-mic" });
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
@@ -93,8 +161,7 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
       rec.ondataavailable = (e) => { if (e.data.size) chunksRef.current.push(e.data); };
       rec.onerror = (ev) => {
         const message = (ev as unknown as { error?: { message?: string } }).error?.message || "MediaRecorder error";
-        setDiag((d) => ({ ...d, state: "error", lastError: message }));
-        setErr(message);
+        setDiag((d) => ({ ...d, state: "error", lastError: message })); setErr(message);
       };
       rec.onstop = async () => {
         stream.getTracks().forEach((t) => t.stop());
@@ -102,38 +169,36 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
         setDiag((d) => ({ ...d, state: "encoding", bytes: blob.size }));
         const buf = await blob.arrayBuffer();
         const b64 = bufToB64(buf);
-        setSttBusy(true);
-        setDiag((d) => ({ ...d, state: "uploading" }));
+        setSttBusy(true); setDiag((d) => ({ ...d, state: "uploading" }));
         try {
           const keywords = keywordsInput.split(",").map((k) => k.trim()).filter(Boolean).slice(0, 20);
           const out = await stt({ data: {
-            audioBase64: b64, mime,
-            model: sttModel,
-            language: sttLang, detectLanguage: detectLang,
-            diarize, smartFormat, punctuate, utterances,
-            fillerWords, numerals, profanityFilter,
+            audioBase64: b64, mime, model: sttModel, language: sttLang, detectLanguage: detectLang,
+            diarize, smartFormat, punctuate, utterances, fillerWords, numerals, profanityFilter,
             keywords: keywords.length ? keywords : undefined,
           } });
           setTranscript(out.transcript || "(no speech detected)");
+          setWords((out.words as Word[]) ?? []);
+          setOverallConfidence(typeof out.confidence === "number" ? out.confidence : null);
           setDetectedLang(out.detectedLanguage ?? null);
           setDiag((d) => ({ ...d, state: "done" }));
         } catch (e) {
           const msg = e instanceof Error ? e.message : "Transcription failed";
-          setErr(msg);
-          setDiag((d) => ({ ...d, state: "error", lastError: msg }));
+          setErr(msg); setDiag((d) => ({ ...d, state: "error", lastError: msg }));
         } finally { setSttBusy(false); }
       };
-      rec.start();
-      recRef.current = rec;
-      setRecording(true);
+      rec.start(); recRef.current = rec; setRecording(true);
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Mic access denied";
-      setErr(msg);
-      setDiag({ state: "error", lastError: msg });
+      setErr(msg); setDiag({ state: "error", lastError: msg });
     }
   };
-
   const stopRec = () => { recRef.current?.stop(); recRef.current = null; setRecording(false); };
+
+  const editWord = (idx: number, next: string) => {
+    setWords((ws) => ws.map((w, i) => i === idx ? { ...w, punctuated_word: next, word: next, confidence: 1 } : w));
+    setTranscript((t) => (words.map((w, i) => i === idx ? next : (w.punctuated_word ?? w.word)).join(" ")) || t);
+  };
 
   return (
     <div id="voice-studio" className="glass rounded-3xl p-4 sm:p-6 lg:col-span-3 scroll-mt-24">
@@ -151,12 +216,9 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
         </div>
         <div className="flex flex-wrap gap-1.5">
           {VOICE_PROFILES.map((p) => (
-            <button
-              key={p.id}
-              onClick={() => applyProfile(p)}
+            <button key={p.id} onClick={() => applyProfile(p)}
               className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium ring-1 transition ${activeProfileId === p.id ? "bg-gradient-to-r from-primary to-accent text-background ring-transparent" : "bg-white/[0.04] text-foreground ring-white/10 hover:bg-white/[0.08]"}`}
-              title={`${ACCENT_VOICES[p.accent]?.label ?? p.accent} · ${p.modelId}`}
-            >
+              title={`${ACCENT_VOICES[p.accent]?.label ?? p.accent} · ${p.modelId}`}>
               <span>{p.emoji}</span> {p.label}
             </button>
           ))}
@@ -167,23 +229,16 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
         {/* TTS */}
         <div className="rounded-2xl bg-white/[0.02] p-4 ring-1 ring-white/5">
           <div className="mb-2 inline-flex items-center gap-1.5 text-xs uppercase tracking-widest text-muted-foreground"><Wand2 className="h-3.5 w-3.5" /> Synthesize</div>
-          <textarea
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            rows={3}
+          <textarea value={text} onChange={(e) => setText(e.target.value)} rows={3}
             className="w-full rounded-lg bg-background/40 px-3 py-2 text-sm outline-none ring-1 ring-white/5 focus:ring-cyan-glow resize-none"
-            placeholder="Type something for the cloned voice to say…"
-          />
-
+            placeholder="Type something for the cloned voice to say…" />
           <div className="mt-3 grid grid-cols-2 gap-2 text-[10px] uppercase tracking-widest text-muted-foreground">
             <label className="block">
               <div className="mb-1">Accent / character</div>
               <select value={accent} onChange={(e) => { setAccent(e.target.value); setActiveProfileId(null); }} className="w-full rounded-lg bg-background/60 px-2 py-1.5 text-xs normal-case text-foreground ring-1 ring-white/10 focus:ring-cyan-glow">
                 {Object.entries(accentsByRegion).map(([region, list]) => (
                   <optgroup key={region} label={region} className="bg-background">
-                    {list.map(([k, v]) => (
-                      <option key={k} value={k} className="bg-background">{v.label}</option>
-                    ))}
+                    {list.map(([k, v]) => (<option key={k} value={k} className="bg-background">{v.label}</option>))}
                   </optgroup>
                 ))}
               </select>
@@ -196,19 +251,16 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
               </select>
             </label>
           </div>
-
           <div className="mt-3 grid grid-cols-2 gap-3 text-[10px] uppercase tracking-widest text-muted-foreground sm:grid-cols-4">
             <Knob label="Stability" value={stability} onChange={(n) => { setStability(n); setActiveProfileId(null); }} />
             <Knob label="Similarity" value={similarity} onChange={(n) => { setSimilarity(n); setActiveProfileId(null); }} />
             <Knob label="Style" value={style} onChange={(n) => { setStyle(n); setActiveProfileId(null); }} />
             <Knob label="Speed" value={speed} min={0.7} max={1.2} onChange={(n) => { setSpeed(n); setActiveProfileId(null); }} />
           </div>
-
           <label className="mt-3 flex items-center gap-2 text-[11px] text-muted-foreground">
             <input type="checkbox" checked={speakerBoost} onChange={(e) => { setSpeakerBoost(e.target.checked); setActiveProfileId(null); }} className="accent-cyan-glow" />
             Speaker boost (clarity + presence)
           </label>
-
           <div className="mt-4 flex flex-wrap items-center gap-2">
             {playing ? (
               <button onClick={stop} className="inline-flex items-center gap-1.5 rounded-full bg-destructive px-4 py-2 text-xs font-semibold text-background"><Square className="h-3.5 w-3.5" /> Stop</button>
@@ -223,7 +275,26 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
 
         {/* STT */}
         <div className="rounded-2xl bg-white/[0.02] p-4 ring-1 ring-white/5">
-          <div className="mb-2 inline-flex items-center gap-1.5 text-xs uppercase tracking-widest text-muted-foreground"><FileText className="h-3.5 w-3.5" /> Transcribe</div>
+          <div className="mb-2 flex items-center justify-between">
+            <div className="inline-flex items-center gap-1.5 text-xs uppercase tracking-widest text-muted-foreground"><FileText className="h-3.5 w-3.5" /> Transcribe</div>
+            <div className="flex items-center gap-1">
+              <button onClick={savePresetForVoice}
+                className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10px] font-medium ring-1 ${isDirtyVsPreset ? "bg-cyan-glow/15 text-cyan-glow ring-cyan-glow/30 hover:bg-cyan-glow/25" : "bg-white/[0.04] text-muted-foreground ring-white/10"}`}
+                title={`Save current Deepgram settings as ${activeVoiceName}'s preset`}>
+                <Save className="h-3 w-3" /> Save preset
+              </button>
+              {presets[activeVoiceName] && (
+                <button onClick={resetPresetForVoice} className="inline-flex items-center gap-1 rounded-full bg-white/[0.04] px-2 py-1 text-[10px] font-medium text-muted-foreground ring-1 ring-white/10 hover:bg-white/[0.08]" title="Reset preset">
+                  <RotateCcw className="h-3 w-3" />
+                </button>
+              )}
+            </div>
+          </div>
+          <div className="mb-2 text-[10px] text-muted-foreground">
+            Preset · <span className="text-foreground">{activeVoiceName}</span>
+            {presets[activeVoiceName] ? <span className="ml-1 text-cyan-glow">saved</span> : <span className="ml-1 opacity-60">(defaults)</span>}
+            {presetSavedAt && <span className="ml-1 text-cyan-glow">✓ updated</span>}
+          </div>
 
           {/* Extended STT settings */}
           <div className="mb-3 grid grid-cols-2 gap-2 text-[10px] uppercase tracking-widest text-muted-foreground">
@@ -241,26 +312,10 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
             <label className="block">
               <div className="mb-1">Language</div>
               <select value={sttLang} onChange={(e) => setSttLang(e.target.value)} disabled={detectLang} className="w-full rounded-lg bg-background/60 px-2 py-1.5 text-xs normal-case text-foreground ring-1 ring-white/10 focus:ring-cyan-glow disabled:opacity-50">
-                <option value="en" className="bg-background">English</option>
-                <option value="es" className="bg-background">Spanish</option>
-                <option value="fr" className="bg-background">French</option>
-                <option value="de" className="bg-background">German</option>
-                <option value="it" className="bg-background">Italian</option>
-                <option value="pt" className="bg-background">Portuguese</option>
-                <option value="nl" className="bg-background">Dutch</option>
-                <option value="ja" className="bg-background">Japanese</option>
-                <option value="ko" className="bg-background">Korean</option>
-                <option value="zh" className="bg-background">Chinese</option>
-                <option value="hi" className="bg-background">Hindi</option>
-                <option value="ru" className="bg-background">Russian</option>
-                <option value="ar" className="bg-background">Arabic</option>
-                <option value="tr" className="bg-background">Turkish</option>
-                <option value="sv" className="bg-background">Swedish</option>
-                <option value="pl" className="bg-background">Polish</option>
+                {STT_LANGUAGES.map((l) => (<option key={l.code} value={l.code} className="bg-background">{l.label}</option>))}
               </select>
             </label>
           </div>
-
           <div className="mb-3 grid grid-cols-2 gap-1.5 text-[11px] text-muted-foreground sm:grid-cols-3">
             <Toggle label="Auto-detect" checked={detectLang} onChange={setDetectLang} />
             <Toggle label="Diarize" checked={diarize} onChange={setDiarize} />
@@ -271,7 +326,6 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
             <Toggle label="Filler words" checked={fillerWords} onChange={setFillerWords} />
             <Toggle label="Profanity filter" checked={profanityFilter} onChange={setProfanityFilter} />
           </div>
-
           <label className="mb-3 block text-[10px] uppercase tracking-widest text-muted-foreground">
             <div className="mb-1">Boost keywords (comma-separated)</div>
             <input value={keywordsInput} onChange={(e) => setKeywordsInput(e.target.value)} placeholder="e.g. Mutex, ElevenLabs, Deepgram" className="w-full rounded-lg bg-background/60 px-2 py-1.5 text-xs normal-case text-foreground ring-1 ring-white/10 focus:ring-cyan-glow" />
@@ -287,10 +341,65 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
             )}
             <span className="text-[10px] text-muted-foreground">Deepgram · {sttModel}</span>
             {detectedLang && <span className="rounded-full bg-cyan-glow/10 px-2 py-0.5 text-[10px] font-mono text-cyan-glow">detected: {detectedLang}</span>}
+            {overallConfidence !== null && (
+              <span className={`rounded-full px-2 py-0.5 text-[10px] font-mono ${overallConfidence >= 0.9 ? "bg-cyan-glow/10 text-cyan-glow" : overallConfidence >= 0.75 ? "bg-amber-400/15 text-amber-300" : "bg-destructive/20 text-destructive"}`}>
+                conf: {(overallConfidence * 100).toFixed(0)}%
+              </span>
+            )}
+            {lowConfidenceCount > 0 && (
+              <span className="rounded-full bg-amber-400/15 px-2 py-0.5 text-[10px] font-mono text-amber-300">
+                {lowConfidenceCount} low-conf word{lowConfidenceCount === 1 ? "" : "s"}
+              </span>
+            )}
           </div>
+
+          {/* Transcript with per-word confidence overlays */}
           <div className="mt-3 min-h-[88px] rounded-lg bg-background/40 px-3 py-2 text-sm ring-1 ring-white/5">
-            {transcript ? <p className="whitespace-pre-wrap">{transcript}</p> : <p className="text-xs text-muted-foreground">Transcripts appear here. Tap record, speak, hit stop.</p>}
+            {words.length > 0 ? (
+              <div className="flex flex-wrap gap-x-1 gap-y-1 leading-relaxed">
+                {words.map((w, i) => {
+                  const label = w.punctuated_word || w.word;
+                  const isSel = selectedWordIdx === i;
+                  return (
+                    <span key={i} className="inline-block">
+                      <button
+                        onClick={() => setSelectedWordIdx(isSel ? null : i)}
+                        title={`t=${w.start.toFixed(2)}s–${w.end.toFixed(2)}s · conf ${(w.confidence * 100).toFixed(0)}%${w.speaker !== undefined ? ` · spk ${w.speaker}` : ""}`}
+                        className={`rounded px-0.5 transition ${confidenceClass(w.confidence)} ${isSel ? "ring-1 ring-cyan-glow" : ""}`}>
+                        {label}
+                      </button>
+                      {isSel && (
+                        <span className="ml-1 inline-flex items-center gap-1 rounded bg-background/80 px-1 py-0.5 text-[10px] ring-1 ring-cyan-glow/40">
+                          <input
+                            defaultValue={label}
+                            onKeyDown={(e) => { if (e.key === "Enter") { editWord(i, (e.target as HTMLInputElement).value); setSelectedWordIdx(null); } }}
+                            className="w-20 bg-transparent text-[11px] outline-none"
+                            autoFocus
+                          />
+                          <span className="text-muted-foreground">↵</span>
+                        </span>
+                      )}
+                    </span>
+                  );
+                })}
+              </div>
+            ) : transcript ? (
+              <p className="whitespace-pre-wrap">{transcript}</p>
+            ) : (
+              <p className="text-xs text-muted-foreground">Transcripts appear here with per-word confidence overlays. Low-confidence words are highlighted so you can tap to correct them inline.</p>
+            )}
           </div>
+
+          {/* Legend */}
+          {words.length > 0 && (
+            <div className="mt-2 flex flex-wrap items-center gap-2 text-[10px] text-muted-foreground">
+              <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded bg-foreground/60" /> ≥95%</span>
+              <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded bg-cyan-glow/40" /> 85–95%</span>
+              <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded bg-amber-400/60" /> 70–85%</span>
+              <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded bg-destructive/70" /> &lt;70%</span>
+              <span className="ml-auto">Tap a word to correct</span>
+            </div>
+          )}
 
           {/* Diagnostics panel */}
           <div className="mt-3 rounded-lg bg-background/40 p-3 text-[11px] ring-1 ring-white/5">
