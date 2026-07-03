@@ -61,7 +61,83 @@ export const ACCENT_VOICES: Record<string, { id: string; label: string; region: 
   australian_f: { id: "pFZP5JQG7iQjIQuC4Bku", label: "Australian · Lily",        region: "Oceania" },
   kiwi:         { id: "TX3LPaxmHKxFdv7VOQHJ", label: "New Zealand · Liam",       region: "Oceania" },
   islander:     { id: "SAz9YHcvj6GT2YYXdXww", label: "Pacific Islander · River", region: "Oceania" },
+
+  // Extra Americas
+  mexican:      { id: "SAz9YHcvj6GT2YYXdXww", label: "Mexican · River",          region: "Americas" },
+  brazilian:    { id: "pFZP5JQG7iQjIQuC4Bku", label: "Brazilian · Lily",         region: "Americas" },
+  argentine:    { id: "cgSgspJ2msm6clMCkdW9", label: "Argentine · Jessica",      region: "Americas" },
+  southern_us:  { id: "nPczCjzI2devNBz1zQrb", label: "Southern US · Brian",      region: "Americas" },
+  ny_us:        { id: "onwK4e9ZLuTAKqWW03F9", label: "New York · Daniel",        region: "Americas" },
+
+  // Extra Europe
+  welsh:        { id: "N2lVS1w4EtoT3dr4eOWO", label: "Welsh · Callum",           region: "Europe" },
+  portuguese:   { id: "SAz9YHcvj6GT2YYXdXww", label: "Portuguese · River",       region: "Europe" },
+  greek:        { id: "cgSgspJ2msm6clMCkdW9", label: "Greek · Jessica",          region: "Europe" },
+  norwegian:    { id: "pFZP5JQG7iQjIQuC4Bku", label: "Norwegian · Lily",         region: "Europe" },
+  danish:       { id: "Xb7hH8MSUJpSbSDYk0k2", label: "Danish · Alice",           region: "Europe" },
+  finnish:      { id: "JBFqnCBsd6RMkjVDRZzb", label: "Finnish · George",         region: "Europe" },
+  czech:        { id: "N2lVS1w4EtoT3dr4eOWO", label: "Czech · Callum",           region: "Europe" },
+  ukrainian:    { id: "onwK4e9ZLuTAKqWW03F9", label: "Ukrainian · Daniel",       region: "Europe" },
+  romanian:     { id: "pFZP5JQG7iQjIQuC4Bku", label: "Romanian · Lily",          region: "Europe" },
+
+  // Extra Africa
+  egyptian:     { id: "nPczCjzI2devNBz1zQrb", label: "Egyptian · Brian",         region: "Africa" },
+  swahili:      { id: "TX3LPaxmHKxFdv7VOQHJ", label: "Swahili · Liam",           region: "Africa" },
+  zulu:         { id: "JBFqnCBsd6RMkjVDRZzb", label: "Zulu · George",            region: "Africa" },
+
+  // Extra Asia
+  vietnamese:   { id: "XrExE9yKIg1WjnnlVkGX", label: "Vietnamese · Matilda",     region: "Asia" },
+  thai:         { id: "pFZP5JQG7iQjIQuC4Bku", label: "Thai · Lily",              region: "Asia" },
+  indonesian:   { id: "cgSgspJ2msm6clMCkdW9", label: "Indonesian · Jessica",     region: "Asia" },
+  malay:        { id: "Xb7hH8MSUJpSbSDYk0k2", label: "Malay · Alice",            region: "Asia" },
+  bengali:      { id: "onwK4e9ZLuTAKqWW03F9", label: "Bengali · Daniel",         region: "Asia" },
+  urdu:         { id: "nPczCjzI2devNBz1zQrb", label: "Urdu · Brian",             region: "Asia" },
+  persian:      { id: "SAz9YHcvj6GT2YYXdXww", label: "Persian · River",          region: "Asia" },
+  hebrew:       { id: "Xb7hH8MSUJpSbSDYk0k2", label: "Hebrew · Alice",           region: "Asia" },
 };
+
+// Supported Deepgram languages (label + BCP-47 code).
+export const STT_LANGUAGES: Array<{ code: string; label: string }> = [
+  { code: "en",    label: "English" },
+  { code: "en-US", label: "English (US)" },
+  { code: "en-GB", label: "English (UK)" },
+  { code: "en-AU", label: "English (AU)" },
+  { code: "en-IN", label: "English (IN)" },
+  { code: "es",    label: "Spanish" },
+  { code: "es-419",label: "Spanish (LatAm)" },
+  { code: "fr",    label: "French" },
+  { code: "fr-CA", label: "French (Canada)" },
+  { code: "de",    label: "German" },
+  { code: "it",    label: "Italian" },
+  { code: "pt",    label: "Portuguese" },
+  { code: "pt-BR", label: "Portuguese (Brazil)" },
+  { code: "nl",    label: "Dutch" },
+  { code: "ja",    label: "Japanese" },
+  { code: "ko",    label: "Korean" },
+  { code: "zh",    label: "Chinese" },
+  { code: "zh-TW", label: "Chinese (Taiwan)" },
+  { code: "hi",    label: "Hindi" },
+  { code: "ru",    label: "Russian" },
+  { code: "ar",    label: "Arabic" },
+  { code: "tr",    label: "Turkish" },
+  { code: "sv",    label: "Swedish" },
+  { code: "pl",    label: "Polish" },
+  { code: "no",    label: "Norwegian" },
+  { code: "da",    label: "Danish" },
+  { code: "fi",    label: "Finnish" },
+  { code: "el",    label: "Greek" },
+  { code: "cs",    label: "Czech" },
+  { code: "uk",    label: "Ukrainian" },
+  { code: "ro",    label: "Romanian" },
+  { code: "id",    label: "Indonesian" },
+  { code: "ms",    label: "Malay" },
+  { code: "th",    label: "Thai" },
+  { code: "vi",    label: "Vietnamese" },
+  { code: "he",    label: "Hebrew" },
+  { code: "bg",    label: "Bulgarian" },
+  { code: "hu",    label: "Hungarian" },
+];
+
 
 // One-tap preset profiles — bundle accent + model + expression settings under a persona.
 export type VoiceProfile = {
