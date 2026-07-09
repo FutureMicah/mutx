@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { Sparkles, Loader2, Play, Square, Mic, FileText, Wand2, AlertTriangle, Save, RotateCcw } from "lucide-react";
+import { Sparkles, Loader2, Play, Square, Mic, FileText, Wand2, AlertTriangle, Save, RotateCcw, Download, ShieldAlert, Lock } from "lucide-react";
 import { synthesizeVoice, transcribeAudio, ACCENT_VOICES, VOICE_PROFILES, STT_LANGUAGES, type VoiceProfile } from "@/lib/api/voice.functions";
 import { createRecorder, bufToB64 } from "@/lib/recording";
+import { loadConsent, appendAudit, shortHash, watermarkAudio } from "@/lib/consent";
+import { toSRT, toVTT, toJSON, downloadText } from "@/lib/transcript-export";
 
 type DiagState = "idle" | "requesting-mic" | "recording" | "encoding" | "uploading" | "done" | "error";
 type SttModel = "nova-2" | "nova-2-general" | "nova-2-meeting" | "nova-2-phonecall" | "nova-3" | "enhanced" | "base";
