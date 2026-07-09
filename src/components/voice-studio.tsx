@@ -101,6 +101,19 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
   const recRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<BlobPart[]>([]);
 
+  // Persisted transcripts (word-level, editable, re-renders without re-transcribing)
+  const [transcripts, setTranscripts] = useState<StoredTranscript[]>([]);
+  const [activeTranscriptId, setActiveTranscriptId] = useState<string | null>(null);
+  useEffect(() => { setTranscripts(loadTranscripts()); }, []);
+
+  // Consent + safety
+  const [consent, setConsent] = useState(() => loadConsent());
+  useEffect(() => {
+    const iv = window.setInterval(() => setConsent(loadConsent()), 1500);
+    return () => clearInterval(iv);
+  }, []);
+
+
   // Load preset whenever voice changes
   useEffect(() => {
     const p = presets[activeVoiceName] ?? DEFAULT_PRESET;
