@@ -88,14 +88,8 @@ function Dashboard() {
     return () => clearInterval(id);
   }, [muted, exhausted]);
 
-  useEffect(() => {
-    const id = setInterval(() => {
-      const v = Math.round(110 + Math.random() * 90);
-      setLatency(v);
-      setHistory((h) => [...h.slice(-39), v]);
-    }, 700);
-    return () => clearInterval(id);
-  }, []);
+  // (Live latency now handled by <LatencyMonitor /> — no mock loop needed.)
+
 
   // Load system TTS voices
   useEffect(() => {
