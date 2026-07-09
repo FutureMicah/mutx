@@ -162,10 +162,27 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
   }, [currentPreset, sttModel, sttLang, detectLang, keywordsInput, diarize, smartFormat, punctuate, utterances, fillerWords, numerals, profanityFilter]);
 
   const speak = async () => {
-    setErr(null); setBusy(true);
+    setErr(null);
+    if (!consent.granted) {
+      setErr("Cloning consent required — grant it in the Consent & safety panel.");
+      return;
+    }
+    setBusy(true);
     try {
       const { audioBase64, mime } = await synth({ data: { text, voiceName: activeVoiceName, accent, stability, similarity, style, speakerBoost, speed, modelId } });
-      const a = new Audio(`data:${mime};base64,${audioBase64}`);
+      let src = `data:${mime};base64,${audioBase64}`;
+      if (consent.watermark) {
+        const bin = atob(audioBase64);
+        const arr = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+        const wm = await watermarkAudio(new Blob([arr], { type: mime }));
+        src = URL.createObjectURL(wm);
+      }
+      appendAudit({
+        kind: "tts", voice: activeVoiceName, accent: accent !== "default" ? accent : undefined,
+        modelId, chars: text.length, watermark: consent.watermark, hash: shortHash(text),
+      });
+      const a = new Audio(src);
       audioRef.current?.pause(); audioRef.current = a;
       a.onended = () => setPlaying(false);
       await a.play(); setPlaying(true);
@@ -174,8 +191,16 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
   };
   const stop = () => { audioRef.current?.pause(); setPlaying(false); };
 
+  const persistCurrent = (nextWords: Word[], nextTranscript: string, id: string, lang?: string, model?: string) => {
+    const list = loadTranscripts();
+    const existing = list.findIndex((t) => t.id === id);
+    const record: StoredTranscript = { id, voice: activeVoiceName, at: Date.now(), language: lang, model, words: nextWords, transcript: nextTranscript };
+    if (existing >= 0) list[existing] = record; else list.unshift(record);
+    saveTranscripts(list); setTranscripts(list);
+  };
+
   const startRec = async () => {
-    setErr(null); setTranscript(null); setWords([]); setSelectedWordIdx(null); setDetectedLang(null); setOverallConfidence(null);
+    setErr(null); setTranscript(null); setWords([]); setSelectedWordIdx(null); setDetectedLang(null); setOverallConfidence(null); setActiveTranscriptId(null);
     setDiag({ state: "requesting-mic" });
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
@@ -201,11 +226,17 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
             diarize, smartFormat, punctuate, utterances, fillerWords, numerals, profanityFilter,
             keywords: keywords.length ? keywords : undefined,
           } });
-          setTranscript(out.transcript || "(no speech detected)");
-          setWords((out.words as Word[]) ?? []);
+          const nextWords = (out.words as Word[]) ?? [];
+          const nextTranscript = out.transcript || "(no speech detected)";
+          setTranscript(nextTranscript);
+          setWords(nextWords);
           setOverallConfidence(typeof out.confidence === "number" ? out.confidence : null);
           setDetectedLang(out.detectedLanguage ?? null);
           setDiag((d) => ({ ...d, state: "done" }));
+          const id = crypto.randomUUID();
+          setActiveTranscriptId(id);
+          persistCurrent(nextWords, nextTranscript, id, out.detectedLanguage ?? sttLang, sttModel);
+          appendAudit({ kind: "record", voice: activeVoiceName, modelId: sttModel, chars: nextTranscript.length, hash: shortHash(nextTranscript) });
         } catch (e) {
           const msg = e instanceof Error ? e.message : "Transcription failed";
           setErr(msg); setDiag((d) => ({ ...d, state: "error", lastError: msg }));
@@ -220,9 +251,35 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
   const stopRec = () => { recRef.current?.stop(); recRef.current = null; setRecording(false); };
 
   const editWord = (idx: number, next: string) => {
-    setWords((ws) => ws.map((w, i) => i === idx ? { ...w, punctuated_word: next, word: next, confidence: 1 } : w));
-    setTranscript((t) => (words.map((w, i) => i === idx ? next : (w.punctuated_word ?? w.word)).join(" ")) || t);
+    setWords((ws) => {
+      const updated = ws.map((w, i) => i === idx ? { ...w, punctuated_word: next, word: next, confidence: 1 } : w);
+      const joined = updated.map((w) => w.punctuated_word ?? w.word).join(" ");
+      setTranscript(joined);
+      if (activeTranscriptId) persistCurrent(updated, joined, activeTranscriptId, sttLang, sttModel);
+      return updated;
+    });
   };
+
+  const loadStored = (t: StoredTranscript) => {
+    setActiveTranscriptId(t.id);
+    setWords(t.words); setTranscript(t.transcript);
+    setDetectedLang(t.language ?? null);
+    setOverallConfidence(null); setSelectedWordIdx(null);
+  };
+  const deleteStored = (id: string) => {
+    const list = loadTranscripts().filter((t) => t.id !== id);
+    saveTranscripts(list); setTranscripts(list);
+    if (activeTranscriptId === id) { setActiveTranscriptId(null); setWords([]); setTranscript(null); }
+  };
+
+  const exportAs = (fmt: "srt" | "vtt" | "json") => {
+    if (words.length === 0) return;
+    const base = `${activeVoiceName}-transcript-${new Date().toISOString().replace(/[:.]/g, "-")}`;
+    if (fmt === "srt")  downloadText(`${base}.srt`, toSRT(words), "application/x-subrip");
+    if (fmt === "vtt")  downloadText(`${base}.vtt`, toVTT(words), "text/vtt");
+    if (fmt === "json") downloadText(`${base}.json`, toJSON(words, { voice: activeVoiceName, model: sttModel, language: detectedLang ?? sttLang, exportedAt: Date.now() }), "application/json");
+  };
+
 
   return (
     <div id="voice-studio" className="glass rounded-3xl p-4 sm:p-6 lg:col-span-3 scroll-mt-24">
