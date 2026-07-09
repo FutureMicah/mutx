@@ -25,6 +25,15 @@ type SttPreset = {
 };
 
 const PRESETS_KEY = "mutex_stt_presets_v1";
+const WORDS_KEY = "mutex_transcript_words_v1"; // per-transcript persisted word arrays
+type StoredTranscript = { id: string; voice: string; at: number; language?: string; model?: string; words: Word[]; transcript: string };
+function loadTranscripts(): StoredTranscript[] {
+  try { return JSON.parse(localStorage.getItem(WORDS_KEY) || "[]"); } catch { return []; }
+}
+function saveTranscripts(list: StoredTranscript[]) {
+  try { localStorage.setItem(WORDS_KEY, JSON.stringify(list.slice(0, 40))); } catch { /* quota */ }
+}
+
 const DEFAULT_PRESET: SttPreset = {
   model: "nova-2", language: "en", detectLanguage: false, keywords: "",
   diarize: true, smartFormat: true, punctuate: true, utterances: false,
