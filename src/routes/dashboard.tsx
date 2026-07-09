@@ -246,9 +246,6 @@ function Dashboard() {
 
 
 
-  const max = 250;
-  const pts = history.map((v, i) => `${(i / (history.length - 1)) * 100},${100 - (Math.min(v, max) / max) * 100}`).join(" ");
-  const under = latency < 200;
 
   return (
     <main className="min-h-screen w-full">
