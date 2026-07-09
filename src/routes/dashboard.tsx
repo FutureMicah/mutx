@@ -6,6 +6,8 @@ import { useKeepAlive } from "@/hooks/use-keep-alive";
 import { RecordingHistory } from "@/components/recording-history";
 import { VoiceStudio } from "@/components/voice-studio";
 import { AssistiveTouch, makeDefaultFabActions } from "@/components/assistive-touch";
+import { LatencyMonitor } from "@/components/latency-monitor";
+import { ConsentPanel } from "@/components/consent-panel";
 
 export const Route = createFileRoute("/dashboard")({
   head: () => ({
