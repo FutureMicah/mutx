@@ -490,7 +490,38 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
             </div>
           )}
 
-          {/* Diagnostics panel */}
+          {/* Export toolbar — one-click SRT/VTT/JSON */}
+          {words.length > 0 && (
+            <div className="mt-3 flex flex-wrap items-center gap-1.5">
+              <span className="text-[10px] uppercase tracking-widest text-muted-foreground">Export</span>
+              <button onClick={() => exportAs("srt")}  className="inline-flex items-center gap-1 rounded-full bg-white/[0.05] px-2.5 py-1 text-[10px] font-medium text-foreground ring-1 ring-white/10 hover:bg-white/[0.1]"><Download className="h-3 w-3" /> .srt</button>
+              <button onClick={() => exportAs("vtt")}  className="inline-flex items-center gap-1 rounded-full bg-white/[0.05] px-2.5 py-1 text-[10px] font-medium text-foreground ring-1 ring-white/10 hover:bg-white/[0.1]"><Download className="h-3 w-3" /> .vtt</button>
+              <button onClick={() => exportAs("json")} className="inline-flex items-center gap-1 rounded-full bg-white/[0.05] px-2.5 py-1 text-[10px] font-medium text-foreground ring-1 ring-white/10 hover:bg-white/[0.1]"><Download className="h-3 w-3" /> .json</button>
+              {activeTranscriptId && <span className="ml-1 rounded-full bg-cyan-glow/10 px-2 py-0.5 font-mono text-[9px] text-cyan-glow">edits auto-saved</span>}
+            </div>
+          )}
+
+          {/* Saved transcripts — re-render instantly without re-transcribing */}
+          {transcripts.length > 0 && (
+            <div className="mt-3 rounded-lg bg-background/40 p-2 ring-1 ring-white/5">
+              <div className="mb-1 flex items-center justify-between text-[10px] uppercase tracking-widest text-muted-foreground">
+                <span>Saved transcripts</span>
+                <span className="font-mono normal-case">{transcripts.length}</span>
+              </div>
+              <ul className="max-h-32 space-y-0.5 overflow-y-auto">
+                {transcripts.map((t) => (
+                  <li key={t.id} className={`flex items-center gap-1.5 rounded px-1.5 py-1 text-[10.5px] ${activeTranscriptId === t.id ? "bg-cyan-glow/10 text-cyan-glow" : "hover:bg-white/[0.04]"}`}>
+                    <button onClick={() => loadStored(t)} className="min-w-0 flex-1 text-left">
+                      <span className="font-mono text-[10px] text-muted-foreground">{new Date(t.at).toLocaleTimeString()}</span>{" "}
+                      <span className="truncate">{t.voice} · {t.words.length}w · {(t.transcript || "").slice(0, 60)}</span>
+                    </button>
+                    <button onClick={() => deleteStored(t.id)} className="text-[10px] text-muted-foreground hover:text-destructive">×</button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           <div className="mt-3 rounded-lg bg-background/40 p-3 text-[11px] ring-1 ring-white/5">
             <div className="mb-1 inline-flex items-center gap-1.5 text-[10px] uppercase tracking-widest text-muted-foreground">
               <AlertTriangle className="h-3 w-3" /> Recorder diagnostics
