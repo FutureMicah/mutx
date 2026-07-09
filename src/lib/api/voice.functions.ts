@@ -89,6 +89,34 @@ export const ACCENT_VOICES: Record<string, { id: string; label: string; region: 
   vietnamese:   { id: "XrExE9yKIg1WjnnlVkGX", label: "Vietnamese · Matilda",     region: "Asia" },
   thai:         { id: "pFZP5JQG7iQjIQuC4Bku", label: "Thai · Lily",              region: "Asia" },
   indonesian:   { id: "cgSgspJ2msm6clMCkdW9", label: "Indonesian · Jessica",     region: "Asia" },
+  tamil:        { id: "onwK4e9ZLuTAKqWW03F9", label: "Tamil · Daniel",           region: "Asia" },
+  punjabi:      { id: "nPczCjzI2devNBz1zQrb", label: "Punjabi · Brian",          region: "Asia" },
+  nepali:       { id: "pFZP5JQG7iQjIQuC4Bku", label: "Nepali · Lily",            region: "Asia" },
+  sinhala:      { id: "SAz9YHcvj6GT2YYXdXww", label: "Sinhala · River",          region: "Asia" },
+  burmese:      { id: "cgSgspJ2msm6clMCkdW9", label: "Burmese · Jessica",        region: "Asia" },
+  khmer:        { id: "Xb7hH8MSUJpSbSDYk0k2", label: "Khmer · Alice",            region: "Asia" },
+  mongolian:    { id: "N2lVS1w4EtoT3dr4eOWO", label: "Mongolian · Callum",       region: "Asia" },
+  kazakh:       { id: "JBFqnCBsd6RMkjVDRZzb", label: "Kazakh · George",          region: "Asia" },
+
+  // Extra Europe / Nordic / Balkan
+  serbian:      { id: "onwK4e9ZLuTAKqWW03F9", label: "Serbian · Daniel",         region: "Europe" },
+  croatian:     { id: "pFZP5JQG7iQjIQuC4Bku", label: "Croatian · Lily",          region: "Europe" },
+  bulgarian:    { id: "nPczCjzI2devNBz1zQrb", label: "Bulgarian · Brian",        region: "Europe" },
+  hungarian:    { id: "cgSgspJ2msm6clMCkdW9", label: "Hungarian · Jessica",      region: "Europe" },
+  icelandic:    { id: "N2lVS1w4EtoT3dr4eOWO", label: "Icelandic · Callum",       region: "Europe" },
+
+  // Extra Africa
+  algerian:     { id: "nPczCjzI2devNBz1zQrb", label: "Algerian · Brian",         region: "Africa" },
+  tunisian:     { id: "SAz9YHcvj6GT2YYXdXww", label: "Tunisian · River",         region: "Africa" },
+  yoruba:       { id: "onwK4e9ZLuTAKqWW03F9", label: "Yoruba · Daniel",          region: "Africa" },
+  igbo:         { id: "JBFqnCBsd6RMkjVDRZzb", label: "Igbo · George",            region: "Africa" },
+  hausa:        { id: "nPczCjzI2devNBz1zQrb", label: "Hausa · Brian",            region: "Africa" },
+  amharic:      { id: "cgSgspJ2msm6clMCkdW9", label: "Amharic · Jessica",        region: "Africa" },
+
+  // Extra Oceania
+  samoan:       { id: "SAz9YHcvj6GT2YYXdXww", label: "Samoan · River",           region: "Oceania" },
+  fijian:       { id: "TX3LPaxmHKxFdv7VOQHJ", label: "Fijian · Liam",            region: "Oceania" },
+  tongan:       { id: "onwK4e9ZLuTAKqWW03F9", label: "Tongan · Daniel",          region: "Oceania" },
   malay:        { id: "Xb7hH8MSUJpSbSDYk0k2", label: "Malay · Alice",            region: "Asia" },
   bengali:      { id: "onwK4e9ZLuTAKqWW03F9", label: "Bengali · Daniel",         region: "Asia" },
   urdu:         { id: "nPczCjzI2devNBz1zQrb", label: "Urdu · Brian",             region: "Asia" },
