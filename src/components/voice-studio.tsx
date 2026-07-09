@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { Sparkles, Loader2, Play, Square, Mic, FileText, Wand2, AlertTriangle, Save, RotateCcw } from "lucide-react";
+import { Sparkles, Loader2, Play, Square, Mic, FileText, Wand2, AlertTriangle, Save, RotateCcw, Download, ShieldAlert, Lock } from "lucide-react";
 import { synthesizeVoice, transcribeAudio, ACCENT_VOICES, VOICE_PROFILES, STT_LANGUAGES, type VoiceProfile } from "@/lib/api/voice.functions";
 import { createRecorder, bufToB64 } from "@/lib/recording";
+import { loadConsent, appendAudit, shortHash, watermarkAudio } from "@/lib/consent";
+import { toSRT, toVTT, toJSON, downloadText } from "@/lib/transcript-export";
 
 type DiagState = "idle" | "requesting-mic" | "recording" | "encoding" | "uploading" | "done" | "error";
 type SttModel = "nova-2" | "nova-2-general" | "nova-2-meeting" | "nova-2-phonecall" | "nova-3" | "enhanced" | "base";
@@ -23,6 +25,15 @@ type SttPreset = {
 };
 
 const PRESETS_KEY = "mutex_stt_presets_v1";
+const WORDS_KEY = "mutex_transcript_words_v1"; // per-transcript persisted word arrays
+type StoredTranscript = { id: string; voice: string; at: number; language?: string; model?: string; words: Word[]; transcript: string };
+function loadTranscripts(): StoredTranscript[] {
+  try { return JSON.parse(localStorage.getItem(WORDS_KEY) || "[]"); } catch { return []; }
+}
+function saveTranscripts(list: StoredTranscript[]) {
+  try { localStorage.setItem(WORDS_KEY, JSON.stringify(list.slice(0, 40))); } catch { /* quota */ }
+}
+
 const DEFAULT_PRESET: SttPreset = {
   model: "nova-2", language: "en", detectLanguage: false, keywords: "",
   diarize: true, smartFormat: true, punctuate: true, utterances: false,
@@ -90,6 +101,19 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
   const recRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<BlobPart[]>([]);
 
+  // Persisted transcripts (word-level, editable, re-renders without re-transcribing)
+  const [transcripts, setTranscripts] = useState<StoredTranscript[]>([]);
+  const [activeTranscriptId, setActiveTranscriptId] = useState<string | null>(null);
+  useEffect(() => { setTranscripts(loadTranscripts()); }, []);
+
+  // Consent + safety
+  const [consent, setConsent] = useState(() => loadConsent());
+  useEffect(() => {
+    const iv = window.setInterval(() => setConsent(loadConsent()), 1500);
+    return () => clearInterval(iv);
+  }, []);
+
+
   // Load preset whenever voice changes
   useEffect(() => {
     const p = presets[activeVoiceName] ?? DEFAULT_PRESET;
@@ -138,10 +162,27 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
   }, [currentPreset, sttModel, sttLang, detectLang, keywordsInput, diarize, smartFormat, punctuate, utterances, fillerWords, numerals, profanityFilter]);
 
   const speak = async () => {
-    setErr(null); setBusy(true);
+    setErr(null);
+    if (!consent.granted) {
+      setErr("Cloning consent required — grant it in the Consent & safety panel.");
+      return;
+    }
+    setBusy(true);
     try {
       const { audioBase64, mime } = await synth({ data: { text, voiceName: activeVoiceName, accent, stability, similarity, style, speakerBoost, speed, modelId } });
-      const a = new Audio(`data:${mime};base64,${audioBase64}`);
+      let src = `data:${mime};base64,${audioBase64}`;
+      if (consent.watermark) {
+        const bin = atob(audioBase64);
+        const arr = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+        const wm = await watermarkAudio(new Blob([arr], { type: mime }));
+        src = URL.createObjectURL(wm);
+      }
+      appendAudit({
+        kind: "tts", voice: activeVoiceName, accent: accent !== "default" ? accent : undefined,
+        modelId, chars: text.length, watermark: consent.watermark, hash: shortHash(text),
+      });
+      const a = new Audio(src);
       audioRef.current?.pause(); audioRef.current = a;
       a.onended = () => setPlaying(false);
       await a.play(); setPlaying(true);
@@ -150,8 +191,16 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
   };
   const stop = () => { audioRef.current?.pause(); setPlaying(false); };
 
+  const persistCurrent = (nextWords: Word[], nextTranscript: string, id: string, lang?: string, model?: string) => {
+    const list = loadTranscripts();
+    const existing = list.findIndex((t) => t.id === id);
+    const record: StoredTranscript = { id, voice: activeVoiceName, at: Date.now(), language: lang, model, words: nextWords, transcript: nextTranscript };
+    if (existing >= 0) list[existing] = record; else list.unshift(record);
+    saveTranscripts(list); setTranscripts(list);
+  };
+
   const startRec = async () => {
-    setErr(null); setTranscript(null); setWords([]); setSelectedWordIdx(null); setDetectedLang(null); setOverallConfidence(null);
+    setErr(null); setTranscript(null); setWords([]); setSelectedWordIdx(null); setDetectedLang(null); setOverallConfidence(null); setActiveTranscriptId(null);
     setDiag({ state: "requesting-mic" });
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
@@ -177,11 +226,17 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
             diarize, smartFormat, punctuate, utterances, fillerWords, numerals, profanityFilter,
             keywords: keywords.length ? keywords : undefined,
           } });
-          setTranscript(out.transcript || "(no speech detected)");
-          setWords((out.words as Word[]) ?? []);
+          const nextWords = (out.words as Word[]) ?? [];
+          const nextTranscript = out.transcript || "(no speech detected)";
+          setTranscript(nextTranscript);
+          setWords(nextWords);
           setOverallConfidence(typeof out.confidence === "number" ? out.confidence : null);
           setDetectedLang(out.detectedLanguage ?? null);
           setDiag((d) => ({ ...d, state: "done" }));
+          const id = crypto.randomUUID();
+          setActiveTranscriptId(id);
+          persistCurrent(nextWords, nextTranscript, id, out.detectedLanguage ?? sttLang, sttModel);
+          appendAudit({ kind: "record", voice: activeVoiceName, modelId: sttModel, chars: nextTranscript.length, hash: shortHash(nextTranscript) });
         } catch (e) {
           const msg = e instanceof Error ? e.message : "Transcription failed";
           setErr(msg); setDiag((d) => ({ ...d, state: "error", lastError: msg }));
@@ -196,9 +251,35 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
   const stopRec = () => { recRef.current?.stop(); recRef.current = null; setRecording(false); };
 
   const editWord = (idx: number, next: string) => {
-    setWords((ws) => ws.map((w, i) => i === idx ? { ...w, punctuated_word: next, word: next, confidence: 1 } : w));
-    setTranscript((t) => (words.map((w, i) => i === idx ? next : (w.punctuated_word ?? w.word)).join(" ")) || t);
+    setWords((ws) => {
+      const updated = ws.map((w, i) => i === idx ? { ...w, punctuated_word: next, word: next, confidence: 1 } : w);
+      const joined = updated.map((w) => w.punctuated_word ?? w.word).join(" ");
+      setTranscript(joined);
+      if (activeTranscriptId) persistCurrent(updated, joined, activeTranscriptId, sttLang, sttModel);
+      return updated;
+    });
   };
+
+  const loadStored = (t: StoredTranscript) => {
+    setActiveTranscriptId(t.id);
+    setWords(t.words); setTranscript(t.transcript);
+    setDetectedLang(t.language ?? null);
+    setOverallConfidence(null); setSelectedWordIdx(null);
+  };
+  const deleteStored = (id: string) => {
+    const list = loadTranscripts().filter((t) => t.id !== id);
+    saveTranscripts(list); setTranscripts(list);
+    if (activeTranscriptId === id) { setActiveTranscriptId(null); setWords([]); setTranscript(null); }
+  };
+
+  const exportAs = (fmt: "srt" | "vtt" | "json") => {
+    if (words.length === 0) return;
+    const base = `${activeVoiceName}-transcript-${new Date().toISOString().replace(/[:.]/g, "-")}`;
+    if (fmt === "srt")  downloadText(`${base}.srt`, toSRT(words), "application/x-subrip");
+    if (fmt === "vtt")  downloadText(`${base}.vtt`, toVTT(words), "text/vtt");
+    if (fmt === "json") downloadText(`${base}.json`, toJSON(words, { voice: activeVoiceName, model: sttModel, language: detectedLang ?? sttLang, exportedAt: Date.now() }), "application/json");
+  };
+
 
   return (
     <div id="voice-studio" className="glass rounded-3xl p-4 sm:p-6 lg:col-span-3 scroll-mt-24">
@@ -265,13 +346,21 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
             {playing ? (
               <button onClick={stop} className="inline-flex items-center gap-1.5 rounded-full bg-destructive px-4 py-2 text-xs font-semibold text-background"><Square className="h-3.5 w-3.5" /> Stop</button>
             ) : (
-              <button onClick={speak} disabled={busy || !text.trim()} className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-primary to-accent px-4 py-2 text-xs font-semibold text-background disabled:opacity-60">
-                {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />} Speak as {accent !== "default" ? ACCENT_VOICES[accent].label : activeVoiceName}
+              <button onClick={speak} disabled={busy || !text.trim() || !consent.granted}
+                title={!consent.granted ? "Grant cloning consent to enable" : undefined}
+                className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-primary to-accent px-4 py-2 text-xs font-semibold text-background disabled:opacity-60">
+                {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : consent.granted ? <Play className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />} Speak as {accent !== "default" ? ACCENT_VOICES[accent].label : activeVoiceName}
               </button>
             )}
-            <span className="text-[10px] text-muted-foreground">MP3 · 128kbps</span>
+            <span className="text-[10px] text-muted-foreground">MP3 · 128kbps{consent.watermark ? " · watermarked" : ""}</span>
           </div>
+          {!consent.granted && (
+            <div className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-amber-400/10 px-2.5 py-1.5 text-[10.5px] text-amber-300 ring-1 ring-amber-400/30">
+              <ShieldAlert className="h-3 w-3" /> Cloning is locked. Grant consent in the Consent &amp; safety panel above.
+            </div>
+          )}
         </div>
+
 
         {/* STT */}
         <div className="rounded-2xl bg-white/[0.02] p-4 ring-1 ring-white/5">
@@ -401,7 +490,38 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
             </div>
           )}
 
-          {/* Diagnostics panel */}
+          {/* Export toolbar — one-click SRT/VTT/JSON */}
+          {words.length > 0 && (
+            <div className="mt-3 flex flex-wrap items-center gap-1.5">
+              <span className="text-[10px] uppercase tracking-widest text-muted-foreground">Export</span>
+              <button onClick={() => exportAs("srt")}  className="inline-flex items-center gap-1 rounded-full bg-white/[0.05] px-2.5 py-1 text-[10px] font-medium text-foreground ring-1 ring-white/10 hover:bg-white/[0.1]"><Download className="h-3 w-3" /> .srt</button>
+              <button onClick={() => exportAs("vtt")}  className="inline-flex items-center gap-1 rounded-full bg-white/[0.05] px-2.5 py-1 text-[10px] font-medium text-foreground ring-1 ring-white/10 hover:bg-white/[0.1]"><Download className="h-3 w-3" /> .vtt</button>
+              <button onClick={() => exportAs("json")} className="inline-flex items-center gap-1 rounded-full bg-white/[0.05] px-2.5 py-1 text-[10px] font-medium text-foreground ring-1 ring-white/10 hover:bg-white/[0.1]"><Download className="h-3 w-3" /> .json</button>
+              {activeTranscriptId && <span className="ml-1 rounded-full bg-cyan-glow/10 px-2 py-0.5 font-mono text-[9px] text-cyan-glow">edits auto-saved</span>}
+            </div>
+          )}
+
+          {/* Saved transcripts — re-render instantly without re-transcribing */}
+          {transcripts.length > 0 && (
+            <div className="mt-3 rounded-lg bg-background/40 p-2 ring-1 ring-white/5">
+              <div className="mb-1 flex items-center justify-between text-[10px] uppercase tracking-widest text-muted-foreground">
+                <span>Saved transcripts</span>
+                <span className="font-mono normal-case">{transcripts.length}</span>
+              </div>
+              <ul className="max-h-32 space-y-0.5 overflow-y-auto">
+                {transcripts.map((t) => (
+                  <li key={t.id} className={`flex items-center gap-1.5 rounded px-1.5 py-1 text-[10.5px] ${activeTranscriptId === t.id ? "bg-cyan-glow/10 text-cyan-glow" : "hover:bg-white/[0.04]"}`}>
+                    <button onClick={() => loadStored(t)} className="min-w-0 flex-1 text-left">
+                      <span className="font-mono text-[10px] text-muted-foreground">{new Date(t.at).toLocaleTimeString()}</span>{" "}
+                      <span className="truncate">{t.voice} · {t.words.length}w · {(t.transcript || "").slice(0, 60)}</span>
+                    </button>
+                    <button onClick={() => deleteStored(t.id)} className="text-[10px] text-muted-foreground hover:text-destructive">×</button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           <div className="mt-3 rounded-lg bg-background/40 p-3 text-[11px] ring-1 ring-white/5">
             <div className="mb-1 inline-flex items-center gap-1.5 text-[10px] uppercase tracking-widest text-muted-foreground">
               <AlertTriangle className="h-3 w-3" /> Recorder diagnostics

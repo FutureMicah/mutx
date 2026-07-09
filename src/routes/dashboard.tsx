@@ -6,6 +6,8 @@ import { useKeepAlive } from "@/hooks/use-keep-alive";
 import { RecordingHistory } from "@/components/recording-history";
 import { VoiceStudio } from "@/components/voice-studio";
 import { AssistiveTouch, makeDefaultFabActions } from "@/components/assistive-touch";
+import { LatencyMonitor } from "@/components/latency-monitor";
+import { ConsentPanel } from "@/components/consent-panel";
 
 export const Route = createFileRoute("/dashboard")({
   head: () => ({
@@ -86,14 +88,8 @@ function Dashboard() {
     return () => clearInterval(id);
   }, [muted, exhausted]);
 
-  useEffect(() => {
-    const id = setInterval(() => {
-      const v = Math.round(110 + Math.random() * 90);
-      setLatency(v);
-      setHistory((h) => [...h.slice(-39), v]);
-    }, 700);
-    return () => clearInterval(id);
-  }, []);
+  // (Live latency now handled by <LatencyMonitor /> — no mock loop needed.)
+
 
   // Load system TTS voices
   useEffect(() => {
@@ -244,9 +240,6 @@ function Dashboard() {
 
 
 
-  const max = 250;
-  const pts = history.map((v, i) => `${(i / (history.length - 1)) * 100},${100 - (Math.min(v, max) / max) * 100}`).join(" ");
-  const under = latency < 200;
 
   return (
     <main className="min-h-screen w-full">
@@ -298,24 +291,11 @@ function Dashboard() {
             )}
           </div>
 
-          <div className="mt-4 rounded-2xl bg-white/[0.02] p-4 ring-1 ring-white/5">
-            <div className="mb-2 flex items-center justify-between text-[10px] uppercase tracking-widest text-muted-foreground">
-              <span className="flex items-center gap-1.5"><Activity className="h-3 w-3" /> Round trip · {latency}ms</span>
-              <span className={`font-mono ${under ? "text-cyan-glow" : "text-destructive"}`}>{under ? "within target" : "over target"}</span>
-            </div>
-            <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="h-28 w-full">
-              <defs>
-                <linearGradient id="dashLat" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="oklch(0.82 0.16 210)" stopOpacity="0.5" />
-                  <stop offset="100%" stopColor="oklch(0.82 0.16 210)" stopOpacity="0" />
-                </linearGradient>
-              </defs>
-              <line x1="0" x2="100" y1={100 - (200 / max) * 100} y2={100 - (200 / max) * 100} stroke="oklch(0.82 0.16 210 / 0.4)" strokeWidth="0.5" strokeDasharray="2 2" />
-              <polyline points={`0,100 ${pts} 100,100`} fill="url(#dashLat)" stroke="none" />
-              <polyline points={pts} fill="none" stroke="oklch(0.82 0.16 210)" strokeWidth="1.2" vectorEffect="non-scaling-stroke" />
-            </svg>
+          <div className="mt-4">
+            <LatencyMonitor />
           </div>
         </div>
+
 
 
         {/* Hotkeys */}
@@ -375,6 +355,9 @@ function Dashboard() {
           </div>
         </div>
 
+        <div className="lg:col-span-3">
+          <ConsentPanel />
+        </div>
         <VoiceStudio activeVoiceName={VOICES[activeVoice].name} />
         <RecordingHistory activeVoiceName={VOICES[activeVoice].name} />
       </section>
