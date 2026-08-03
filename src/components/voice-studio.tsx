@@ -81,6 +81,10 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
   const [speed, setSpeed] = useState(1);
   const [speakerBoost, setSpeakerBoost] = useState(true);
   const [accent, setAccent] = useState<string>("default");
+  // Locking the seed keeps the delivery/tone identical on every play.
+  const [lockTone, setLockTone] = useState(true);
+  const [seed, setSeed] = useState(() => Math.floor(Math.random() * 1_000_000));
+
   const [modelId, setModelId] = useState<"eleven_multilingual_v2" | "eleven_turbo_v2_5">("eleven_multilingual_v2");
   const [activeProfileId, setActiveProfileId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
