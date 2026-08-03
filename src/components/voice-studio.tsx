@@ -404,6 +404,22 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
             <input type="checkbox" checked={speakerBoost} onChange={(e) => { setSpeakerBoost(e.target.checked); setActiveProfileId(null); }} className="accent-cyan-glow" />
             Speaker boost (clarity + presence)
           </label>
+          {/* Tone lock — same seed ⇒ same delivery on every play */}
+          <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-white/[0.03] px-2.5 py-2 text-[11px]">
+            <label className="inline-flex cursor-pointer items-center gap-1.5 text-muted-foreground">
+              <input type="checkbox" checked={lockTone} onChange={(e) => setLockTone(e.target.checked)} className="accent-cyan-glow" />
+              <KeyRound className="h-3 w-3" /> Lock tone (fixed seed)
+            </label>
+            <input type="number" min={0} value={seed} disabled={!lockTone}
+                   onChange={(e) => setSeed(Math.max(0, Number(e.target.value) || 0))}
+                   className="w-24 rounded bg-background/60 px-2 py-0.5 font-mono text-[10px] text-foreground ring-1 ring-white/10 focus:ring-cyan-glow disabled:opacity-40" />
+            <button onClick={() => setSeed(Math.floor(Math.random() * 1_000_000))} disabled={!lockTone}
+                    className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] hover:bg-white/20 disabled:opacity-40">new seed</button>
+            <span className="w-full text-[10px] text-muted-foreground">
+              {lockTone ? "Delivery stays identical across plays. Raise Stability for even less variation." : "Unlocked: the model re-samples each play, so tone varies."}
+            </span>
+          </div>
+
           <div className="mt-4 flex flex-wrap items-center gap-2">
             {playing ? (
               <button onClick={stop} className="inline-flex items-center gap-1.5 rounded-full bg-destructive px-4 py-2 text-xs font-semibold text-background"><Square className="h-3.5 w-3.5" /> Stop</button>
