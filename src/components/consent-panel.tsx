@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
-import { ShieldCheck, ShieldAlert, X, ScrollText, Trash2, Droplet } from "lucide-react";
-import { loadConsent, saveConsent, loadAudit, clearAudit, revokeConsent, type ConsentState, type AuditEntry } from "@/lib/consent";
+import { ShieldCheck, ShieldAlert, X, ScrollText, Trash2, Droplet, Download } from "lucide-react";
+import { loadConsent, saveConsent, loadAudit, clearAudit, revokeConsent, auditToCSV, auditToJSON, type ConsentState, type AuditEntry } from "@/lib/consent";
+import { downloadText } from "@/lib/transcript-export";
+
 
 /** Consent gate + audit log. Renders as a docked card on the dashboard.
  *  A modal opens when consent is required (first use or after revoke). */
