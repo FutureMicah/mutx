@@ -223,13 +223,18 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
   };
   const stop = () => { audioRef.current?.pause(); setPlaying(false); };
 
-  const persistCurrent = (nextWords: Word[], nextTranscript: string, id: string, lang?: string, model?: string) => {
+  const persistCurrent = (nextWords: Word[], nextTranscript: string, id: string, lang?: string, model?: string, history?: Hist) => {
     const list = loadTranscripts();
     const existing = list.findIndex((t) => t.id === id);
-    const record: StoredTranscript = { id, voice: activeVoiceName, at: Date.now(), language: lang, model, words: nextWords, transcript: nextTranscript };
+    const record: StoredTranscript = {
+      id, voice: activeVoiceName, at: Date.now(), language: lang, model,
+      words: nextWords, transcript: nextTranscript,
+      versions: history?.versions, cursor: history?.cursor,
+    };
     if (existing >= 0) list[existing] = record; else list.unshift(record);
     saveTranscripts(list); setTranscripts(list);
   };
+
 
   const startRec = async () => {
     setErr(null); setTranscript(null); setWords([]); setSelectedWordIdx(null); setDetectedLang(null); setOverallConfidence(null); setActiveTranscriptId(null);
