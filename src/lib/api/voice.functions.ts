@@ -203,6 +203,7 @@ export const synthesizeVoice = createServerFn({ method: "POST" })
       style: z.number().min(0).max(1).optional(),
       speakerBoost: z.boolean().optional(),
       speed: z.number().min(0.7).max(1.2).optional(),
+      seed: z.number().int().min(0).max(4294967295).optional(),
       modelId: z.enum(["eleven_multilingual_v2", "eleven_turbo_v2_5", "eleven_turbo_v2"]).optional(),
     }),
   )
@@ -222,6 +223,8 @@ export const synthesizeVoice = createServerFn({ method: "POST" })
         body: JSON.stringify({
           text: data.text,
           model_id: modelId,
+          // A fixed seed makes delivery/tone reproducible across plays.
+          ...(data.seed !== undefined ? { seed: data.seed } : {}),
           voice_settings: {
             stability: data.stability ?? 0.45,
             similarity_boost: data.similarity ?? 0.8,
@@ -232,6 +235,7 @@ export const synthesizeVoice = createServerFn({ method: "POST" })
         }),
       },
     );
+
 
     if (!res.ok) {
       const err = await res.text();
