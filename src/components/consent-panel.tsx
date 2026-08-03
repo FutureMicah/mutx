@@ -140,3 +140,7 @@ export function ConsentPanel({ onChange }: { onChange?: (s: ConsentState) => voi
     </div>
   );
 }
+
+function stamp() {
+  return new Date().toISOString().replace(/[:.]/g, "-");
+}
