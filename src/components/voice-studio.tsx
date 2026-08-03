@@ -201,7 +201,7 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
     }
     setBusy(true);
     try {
-      const { audioBase64, mime } = await synth({ data: { text, voiceName: activeVoiceName, accent, stability, similarity, style, speakerBoost, speed, modelId } });
+      const { audioBase64, mime } = await synth({ data: { text, voiceName: activeVoiceName, accent, stability, similarity, style, speakerBoost, speed, modelId, ...(lockTone ? { seed } : {}) } });
       let src = `data:${mime};base64,${audioBase64}`;
       if (consent.watermark) {
         const bin = atob(audioBase64);
