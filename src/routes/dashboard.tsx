@@ -358,6 +358,10 @@ function Dashboard() {
         <div className="lg:col-span-3">
           <ConsentPanel />
         </div>
+        <div className="lg:col-span-3">
+          <VoiceLibrary />
+        </div>
+
         <VoiceStudio activeVoiceName={VOICES[activeVoice].name} />
         <RecordingHistory activeVoiceName={VOICES[activeVoice].name} />
       </section>
