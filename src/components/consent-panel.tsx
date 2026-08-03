@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
-import { ShieldCheck, ShieldAlert, X, ScrollText, Trash2, Droplet } from "lucide-react";
-import { loadConsent, saveConsent, loadAudit, clearAudit, revokeConsent, type ConsentState, type AuditEntry } from "@/lib/consent";
+import { ShieldCheck, ShieldAlert, X, ScrollText, Trash2, Droplet, Download } from "lucide-react";
+import { loadConsent, saveConsent, loadAudit, clearAudit, revokeConsent, auditToCSV, auditToJSON, type ConsentState, type AuditEntry } from "@/lib/consent";
+import { downloadText } from "@/lib/transcript-export";
+
 
 /** Consent gate + audit log. Renders as a docked card on the dashboard.
  *  A modal opens when consent is required (first use or after revoke). */
@@ -88,6 +90,19 @@ export function ConsentPanel({ onChange }: { onChange?: (s: ConsentState) => voi
             <Trash2 className="h-3 w-3" /> Clear log
           </button>
         </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[10px] uppercase tracking-widest text-muted-foreground">Export audit log</span>
+          <button onClick={() => downloadText(`mutex-audit-${stamp()}.json`, auditToJSON(), "application/json")}
+                  className="inline-flex items-center gap-1 rounded-full bg-white/[0.05] px-2.5 py-1 text-[10px] font-medium ring-1 ring-white/10 hover:bg-white/[0.1]">
+            <Download className="h-3 w-3" /> .json
+          </button>
+          <button onClick={() => downloadText(`mutex-audit-${stamp()}.csv`, auditToCSV(), "text/csv")}
+                  className="inline-flex items-center gap-1 rounded-full bg-white/[0.05] px-2.5 py-1 text-[10px] font-medium ring-1 ring-white/10 hover:bg-white/[0.1]">
+            <Download className="h-3 w-3" /> .csv
+          </button>
+          <span className="text-[10px] text-muted-foreground">{audit.length} events</span>
+        </div>
+
       </div>
 
       {open && (
@@ -124,4 +139,8 @@ export function ConsentPanel({ onChange }: { onChange?: (s: ConsentState) => voi
       )}
     </div>
   );
+}
+
+function stamp() {
+  return new Date().toISOString().replace(/[:.]/g, "-");
 }

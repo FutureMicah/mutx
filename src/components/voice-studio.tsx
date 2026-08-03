@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { Sparkles, Loader2, Play, Square, Mic, FileText, Wand2, AlertTriangle, Save, RotateCcw, Download, ShieldAlert, Lock } from "lucide-react";
+import { Sparkles, Loader2, Play, Square, Mic, FileText, Wand2, AlertTriangle, Save, RotateCcw, Download, ShieldAlert, Lock, Undo2, Redo2, KeyRound, History } from "lucide-react";
 import { synthesizeVoice, transcribeAudio, ACCENT_VOICES, VOICE_PROFILES, STT_LANGUAGES, type VoiceProfile } from "@/lib/api/voice.functions";
 import { createRecorder, bufToB64 } from "@/lib/recording";
 import { loadConsent, appendAudit, shortHash, watermarkAudio } from "@/lib/consent";
 import { toSRT, toVTT, toJSON, downloadText } from "@/lib/transcript-export";
+import { ACCENT_EVENT } from "@/lib/voice-catalog";
+
 
 type DiagState = "idle" | "requesting-mic" | "recording" | "encoding" | "uploading" | "done" | "error";
 type SttModel = "nova-2" | "nova-2-general" | "nova-2-meeting" | "nova-2-phonecall" | "nova-3" | "enhanced" | "base";
@@ -26,7 +28,21 @@ type SttPreset = {
 
 const PRESETS_KEY = "mutex_stt_presets_v1";
 const WORDS_KEY = "mutex_transcript_words_v1"; // per-transcript persisted word arrays
-type StoredTranscript = { id: string; voice: string; at: number; language?: string; model?: string; words: Word[]; transcript: string };
+type StoredTranscript = { id: string; voice: string; at: number; language?: string; model?: string; words: Word[]; transcript: string; versions?: Word[][]; cursor?: number };
+type Hist = { versions: Word[][]; cursor: number };
+const EMPTY_HIST: Hist = { versions: [], cursor: -1 };
+/** Words that differ between two versions, for the "what changed" list. */
+function diffWords(prev: Word[] | undefined, next: Word[] | undefined) {
+  if (!prev || !next) return [];
+  const out: Array<{ idx: number; from: string; to: string }> = [];
+  for (let i = 0; i < Math.max(prev.length, next.length); i++) {
+    const a = prev[i] ? (prev[i].punctuated_word ?? prev[i].word) : "";
+    const b = next[i] ? (next[i].punctuated_word ?? next[i].word) : "";
+    if (a !== b) out.push({ idx: i, from: a || "∅", to: b || "∅" });
+  }
+  return out;
+}
+
 function loadTranscripts(): StoredTranscript[] {
   try { return JSON.parse(localStorage.getItem(WORDS_KEY) || "[]"); } catch { return []; }
 }
@@ -65,6 +81,10 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
   const [speed, setSpeed] = useState(1);
   const [speakerBoost, setSpeakerBoost] = useState(true);
   const [accent, setAccent] = useState<string>("default");
+  // Locking the seed keeps the delivery/tone identical on every play.
+  const [lockTone, setLockTone] = useState(true);
+  const [seed, setSeed] = useState(() => Math.floor(Math.random() * 1_000_000));
+
   const [modelId, setModelId] = useState<"eleven_multilingual_v2" | "eleven_turbo_v2_5">("eleven_multilingual_v2");
   const [activeProfileId, setActiveProfileId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -104,7 +124,19 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
   // Persisted transcripts (word-level, editable, re-renders without re-transcribing)
   const [transcripts, setTranscripts] = useState<StoredTranscript[]>([]);
   const [activeTranscriptId, setActiveTranscriptId] = useState<string | null>(null);
+  const [hist, setHist] = useState<Hist>(EMPTY_HIST);
   useEffect(() => { setTranscripts(loadTranscripts()); }, []);
+
+  // Voice library picks broadcast an accent — adopt it here.
+  useEffect(() => {
+    const onPick = (e: Event) => {
+      const key = (e as CustomEvent<string>).detail;
+      if (key && ACCENT_VOICES[key]) { setAccent(key); setActiveProfileId(null); }
+    };
+    window.addEventListener(ACCENT_EVENT, onPick);
+    return () => window.removeEventListener(ACCENT_EVENT, onPick);
+  }, []);
+
 
   // Consent + safety
   const [consent, setConsent] = useState(() => loadConsent());
@@ -169,7 +201,7 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
     }
     setBusy(true);
     try {
-      const { audioBase64, mime } = await synth({ data: { text, voiceName: activeVoiceName, accent, stability, similarity, style, speakerBoost, speed, modelId } });
+      const { audioBase64, mime } = await synth({ data: { text, voiceName: activeVoiceName, accent, stability, similarity, style, speakerBoost, speed, modelId, ...(lockTone ? { seed } : {}) } });
       let src = `data:${mime};base64,${audioBase64}`;
       if (consent.watermark) {
         const bin = atob(audioBase64);
@@ -191,13 +223,18 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
   };
   const stop = () => { audioRef.current?.pause(); setPlaying(false); };
 
-  const persistCurrent = (nextWords: Word[], nextTranscript: string, id: string, lang?: string, model?: string) => {
+  const persistCurrent = (nextWords: Word[], nextTranscript: string, id: string, lang?: string, model?: string, history?: Hist) => {
     const list = loadTranscripts();
     const existing = list.findIndex((t) => t.id === id);
-    const record: StoredTranscript = { id, voice: activeVoiceName, at: Date.now(), language: lang, model, words: nextWords, transcript: nextTranscript };
+    const record: StoredTranscript = {
+      id, voice: activeVoiceName, at: Date.now(), language: lang, model,
+      words: nextWords, transcript: nextTranscript,
+      versions: history?.versions, cursor: history?.cursor,
+    };
     if (existing >= 0) list[existing] = record; else list.unshift(record);
     saveTranscripts(list); setTranscripts(list);
   };
+
 
   const startRec = async () => {
     setErr(null); setTranscript(null); setWords([]); setSelectedWordIdx(null); setDetectedLang(null); setOverallConfidence(null); setActiveTranscriptId(null);
@@ -235,7 +272,10 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
           setDiag((d) => ({ ...d, state: "done" }));
           const id = crypto.randomUUID();
           setActiveTranscriptId(id);
-          persistCurrent(nextWords, nextTranscript, id, out.detectedLanguage ?? sttLang, sttModel);
+          const h0: Hist = { versions: [nextWords], cursor: 0 };
+          setHist(h0);
+          persistCurrent(nextWords, nextTranscript, id, out.detectedLanguage ?? sttLang, sttModel, h0);
+
           appendAudit({ kind: "record", voice: activeVoiceName, modelId: sttModel, chars: nextTranscript.length, hash: shortHash(nextTranscript) });
         } catch (e) {
           const msg = e instanceof Error ? e.message : "Transcription failed";
@@ -250,22 +290,44 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
   };
   const stopRec = () => { recRef.current?.stop(); recRef.current = null; setRecording(false); };
 
-  const editWord = (idx: number, next: string) => {
-    setWords((ws) => {
-      const updated = ws.map((w, i) => i === idx ? { ...w, punctuated_word: next, word: next, confidence: 1 } : w);
-      const joined = updated.map((w) => w.punctuated_word ?? w.word).join(" ");
-      setTranscript(joined);
-      if (activeTranscriptId) persistCurrent(updated, joined, activeTranscriptId, sttLang, sttModel);
-      return updated;
-    });
+  const commit = (updated: Word[], pushVersion: boolean, nextHist?: Hist) => {
+    const joined = updated.map((w) => w.punctuated_word ?? w.word).join(" ");
+    setWords(updated); setTranscript(joined);
+    const h = nextHist ?? (pushVersion
+      ? { versions: [...hist.versions.slice(0, hist.cursor + 1), updated].slice(-30), cursor: Math.min(hist.cursor + 1, 29) }
+      : hist);
+    setHist(h);
+    if (activeTranscriptId) persistCurrent(updated, joined, activeTranscriptId, sttLang, sttModel, h);
   };
+
+  const editWord = (idx: number, next: string) => {
+    const updated = words.map((w, i) => i === idx ? { ...w, punctuated_word: next, word: next, confidence: 1 } : w);
+    commit(updated, true);
+  };
+
+  const undo = () => {
+    if (hist.cursor <= 0) return;
+    const c = hist.cursor - 1;
+    commit(hist.versions[c], false, { ...hist, cursor: c });
+  };
+  const redo = () => {
+    if (hist.cursor >= hist.versions.length - 1) return;
+    const c = hist.cursor + 1;
+    commit(hist.versions[c], false, { ...hist, cursor: c });
+  };
+  const changesInCurrent = useMemo(
+    () => diffWords(hist.versions[hist.cursor - 1], hist.versions[hist.cursor]),
+    [hist],
+  );
 
   const loadStored = (t: StoredTranscript) => {
     setActiveTranscriptId(t.id);
     setWords(t.words); setTranscript(t.transcript);
     setDetectedLang(t.language ?? null);
     setOverallConfidence(null); setSelectedWordIdx(null);
+    setHist(t.versions?.length ? { versions: t.versions, cursor: t.cursor ?? t.versions.length - 1 } : { versions: [t.words], cursor: 0 });
   };
+
   const deleteStored = (id: string) => {
     const list = loadTranscripts().filter((t) => t.id !== id);
     saveTranscripts(list); setTranscripts(list);
@@ -342,6 +404,22 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
             <input type="checkbox" checked={speakerBoost} onChange={(e) => { setSpeakerBoost(e.target.checked); setActiveProfileId(null); }} className="accent-cyan-glow" />
             Speaker boost (clarity + presence)
           </label>
+          {/* Tone lock — same seed ⇒ same delivery on every play */}
+          <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-white/[0.03] px-2.5 py-2 text-[11px]">
+            <label className="inline-flex cursor-pointer items-center gap-1.5 text-muted-foreground">
+              <input type="checkbox" checked={lockTone} onChange={(e) => setLockTone(e.target.checked)} className="accent-cyan-glow" />
+              <KeyRound className="h-3 w-3" /> Lock tone (fixed seed)
+            </label>
+            <input type="number" min={0} value={seed} disabled={!lockTone}
+                   onChange={(e) => setSeed(Math.max(0, Number(e.target.value) || 0))}
+                   className="w-24 rounded bg-background/60 px-2 py-0.5 font-mono text-[10px] text-foreground ring-1 ring-white/10 focus:ring-cyan-glow disabled:opacity-40" />
+            <button onClick={() => setSeed(Math.floor(Math.random() * 1_000_000))} disabled={!lockTone}
+                    className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] hover:bg-white/20 disabled:opacity-40">new seed</button>
+            <span className="w-full text-[10px] text-muted-foreground">
+              {lockTone ? "Delivery stays identical across plays. Raise Stability for even less variation." : "Unlocked: the model re-samples each play, so tone varies."}
+            </span>
+          </div>
+
           <div className="mt-4 flex flex-wrap items-center gap-2">
             {playing ? (
               <button onClick={stop} className="inline-flex items-center gap-1.5 rounded-full bg-destructive px-4 py-2 text-xs font-semibold text-background"><Square className="h-3.5 w-3.5" /> Stop</button>
@@ -500,6 +578,43 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
               {activeTranscriptId && <span className="ml-1 rounded-full bg-cyan-glow/10 px-2 py-0.5 font-mono text-[9px] text-cyan-glow">edits auto-saved</span>}
             </div>
           )}
+
+          {/* Version history for inline word corrections — undo / redo / what changed */}
+          {hist.versions.length > 0 && (
+            <div className="mt-3 rounded-lg bg-background/40 p-2 ring-1 ring-white/5">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] uppercase tracking-widest text-muted-foreground">
+                <span className="inline-flex items-center gap-1.5"><History className="h-3 w-3" /> Edit history</span>
+                <span className="flex items-center gap-1 normal-case">
+                  <button onClick={undo} disabled={hist.cursor <= 0}
+                          className="inline-flex items-center gap-1 rounded-full bg-white/[0.06] px-2 py-0.5 text-foreground hover:bg-white/[0.12] disabled:opacity-40"><Undo2 className="h-3 w-3" /> undo</button>
+                  <button onClick={redo} disabled={hist.cursor >= hist.versions.length - 1}
+                          className="inline-flex items-center gap-1 rounded-full bg-white/[0.06] px-2 py-0.5 text-foreground hover:bg-white/[0.12] disabled:opacity-40"><Redo2 className="h-3 w-3" /> redo</button>
+                  <span className="ml-1 font-mono">v{hist.cursor + 1}/{hist.versions.length}</span>
+                </span>
+              </div>
+              <ul className="mt-1 max-h-24 space-y-0.5 overflow-y-auto font-mono text-[10px]">
+                {changesInCurrent.length === 0 && <li className="text-muted-foreground">Original transcription — no corrections in this version.</li>}
+                {changesInCurrent.map((c) => (
+                  <li key={c.idx} className="flex items-center gap-1.5">
+                    <span className="text-muted-foreground">#{c.idx + 1}</span>
+                    <span className="text-destructive line-through">{c.from}</span>
+                    <span className="text-muted-foreground">→</span>
+                    <span className="text-cyan-glow">{c.to}</span>
+                  </li>
+                ))}
+              </ul>
+              <div className="mt-1 flex flex-wrap gap-1">
+                {hist.versions.map((v, i) => (
+                  <button key={i} onClick={() => commit(v, false, { ...hist, cursor: i })}
+                          className={`rounded px-1.5 py-0.5 font-mono text-[9.5px] ${i === hist.cursor ? "bg-cyan-glow/15 text-cyan-glow" : "bg-white/[0.05] text-muted-foreground hover:bg-white/[0.1]"}`}>
+                    v{i + 1}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+
 
           {/* Saved transcripts — re-render instantly without re-transcribing */}
           {transcripts.length > 0 && (

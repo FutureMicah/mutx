@@ -55,6 +55,26 @@ export function clearAudit() {
   try { localStorage.removeItem(AUDIT_KEY); } catch { /* noop */ }
 }
 
+/** Audit log → JSON (full fidelity, includes current consent state). */
+export function auditToJSON(): string {
+  return JSON.stringify({ exportedAt: new Date().toISOString(), consent: loadConsent(), events: loadAudit() }, null, 2);
+}
+
+/** Audit log → CSV with timestamp, voice, model, watermark and content hash. */
+export function auditToCSV(): string {
+  const cols = ["timestamp", "kind", "voice", "accent", "model", "chars", "watermark", "hash", "note"] as const;
+  const esc = (v: unknown) => {
+    const s = v === undefined || v === null ? "" : String(v);
+    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const rows = loadAudit().map((e) => [
+    new Date(e.at).toISOString(), e.kind, e.voice, e.accent, e.modelId,
+    e.chars, e.watermark ? "yes" : "no", e.hash, e.note,
+  ].map(esc).join(","));
+  return [cols.join(","), ...rows].join("\n");
+}
+
+
 /** Cheap non-crypto hash so the audit log can fingerprint text without storing it verbatim. */
 export function shortHash(input: string): string {
   let h = 2166136261 >>> 0;

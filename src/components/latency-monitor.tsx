@@ -1,21 +1,37 @@
 import { useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { Activity, AlertTriangle } from "lucide-react";
+import { Activity, AlertTriangle, Download } from "lucide-react";
 import { pingLatency } from "@/lib/api/ping.functions";
+import { downloadText } from "@/lib/transcript-export";
 
 const TARGET_MS = 200;
+const THRESHOLD_KEY = "mutex_latency_threshold_v1";
 
-/** Live end-to-end latency monitor — pings the server every 1s, tracks
- *  round-trip delay, and flags when it goes above the 200 ms target. */
+type Sample = { at: number; rtt: number };
+
+/** Live end-to-end latency monitor — pings the server every 1s, charts each
+ *  round trip, and logs a timestamp whenever it breaches the threshold. */
 export function LatencyMonitor({ intervalMs = 1000, target = TARGET_MS }: { intervalMs?: number; target?: number }) {
   const ping = useServerFn(pingLatency);
+  const [threshold, setThreshold] = useState(target);
   const [current, setCurrent] = useState<number | null>(null);
-  const [history, setHistory] = useState<number[]>([]);
-  const [breaches, setBreaches] = useState(0);
+  const [samples, setSamples] = useState<Sample[]>([]);
+  const [breaches, setBreaches] = useState<Sample[]>([]);
   const [running, setRunning] = useState(true);
   const [err, setErr] = useState<string | null>(null);
   const timerRef = useRef<number | null>(null);
   const mountedRef = useRef(true);
+  const thresholdRef = useRef(target);
+
+  // Persisted, configurable threshold (default 200 ms)
+  useEffect(() => {
+    const raw = Number(localStorage.getItem(THRESHOLD_KEY));
+    if (raw >= 20 && raw <= 2000) { setThreshold(raw); thresholdRef.current = raw; }
+  }, []);
+  useEffect(() => {
+    thresholdRef.current = threshold;
+    try { localStorage.setItem(THRESHOLD_KEY, String(threshold)); } catch { /* quota */ }
+  }, [threshold]);
 
   useEffect(() => () => { mountedRef.current = false; if (timerRef.current) clearTimeout(timerRef.current); }, []);
 
@@ -28,10 +44,11 @@ export function LatencyMonitor({ intervalMs = 1000, target = TARGET_MS }: { inte
         await ping({ data: { clientSentAt: Date.now() } });
         const rtt = Math.round(performance.now() - t0);
         if (cancelled || !mountedRef.current) return;
+        const s: Sample = { at: Date.now(), rtt };
         setErr(null);
         setCurrent(rtt);
-        setHistory((h) => [...h.slice(-59), rtt]);
-        if (rtt > target) setBreaches((b) => b + 1);
+        setSamples((h) => [...h.slice(-59), s]);
+        if (rtt > thresholdRef.current) setBreaches((b) => [s, ...b].slice(0, 50));
       } catch (e) {
         if (cancelled || !mountedRef.current) return;
         setErr(e instanceof Error ? e.message : "ping failed");
@@ -41,41 +58,83 @@ export function LatencyMonitor({ intervalMs = 1000, target = TARGET_MS }: { inte
     };
     loop();
     return () => { cancelled = true; if (timerRef.current) clearTimeout(timerRef.current); };
-  }, [running, intervalMs, target, ping]);
+  }, [running, intervalMs, ping]);
 
-  const max = Math.max(target * 1.5, ...history, 250);
-  const pts = history.length
-    ? history.map((v, i) => `${(i / Math.max(history.length - 1, 1)) * 100},${100 - (Math.min(v, max) / max) * 100}`).join(" ")
-    : "";
-  const avg = history.length ? Math.round(history.reduce((a, b) => a + b, 0) / history.length) : null;
-  const worst = history.length ? Math.max(...history) : null;
-  const over = current !== null && current > target;
+  const rtts = samples.map((s) => s.rtt);
+  const max = Math.max(threshold * 1.5, ...rtts, 250);
+  const avg = rtts.length ? Math.round(rtts.reduce((a, b) => a + b, 0) / rtts.length) : null;
+  const worst = rtts.length ? Math.max(...rtts) : null;
+  const p95 = rtts.length ? [...rtts].sort((a, b) => a - b)[Math.floor(rtts.length * 0.95)] : null;
+  const over = current !== null && current > threshold;
+  const barW = 100 / Math.max(samples.length, 30);
+
+  const exportBreaches = () => {
+    const csv = ["timestamp,rtt_ms,threshold_ms", ...breaches.map((b) => `${new Date(b.at).toISOString()},${b.rtt},${threshold}`)].join("\n");
+    downloadText(`mutex-latency-breaches-${new Date().toISOString().replace(/[:.]/g, "-")}.csv`, csv, "text/csv");
+  };
 
   return (
     <div className="rounded-2xl bg-white/[0.02] p-4 ring-1 ring-white/5">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[10px] uppercase tracking-widest text-muted-foreground">
         <span className="flex items-center gap-1.5">
           <Activity className="h-3 w-3" /> Live E2E · {current ?? "—"}ms
-          {over && <span className="ml-1 inline-flex items-center gap-1 rounded-full bg-destructive/20 px-1.5 py-[1px] font-mono normal-case text-destructive"><AlertTriangle className="h-2.5 w-2.5" /> over {target}ms</span>}
+          {over && <span className="ml-1 inline-flex items-center gap-1 rounded-full bg-destructive/20 px-1.5 py-[1px] font-mono normal-case text-destructive"><AlertTriangle className="h-2.5 w-2.5" /> over {threshold}ms</span>}
         </span>
         <span className="flex items-center gap-2 font-mono normal-case">
-          <span className="text-muted-foreground">avg {avg ?? "—"} · max {worst ?? "—"}</span>
-          <span className={`rounded-full px-1.5 py-[1px] ${breaches === 0 ? "bg-cyan-glow/10 text-cyan-glow" : "bg-amber-400/15 text-amber-300"}`}>{breaches} breach{breaches === 1 ? "" : "es"}</span>
+          <span className="text-muted-foreground">avg {avg ?? "—"} · p95 {p95 ?? "—"} · max {worst ?? "—"}</span>
+          <span className={`rounded-full px-1.5 py-[1px] ${breaches.length === 0 ? "bg-cyan-glow/10 text-cyan-glow" : "bg-amber-400/15 text-amber-300"}`}>{breaches.length} breach{breaches.length === 1 ? "" : "es"}</span>
           <button onClick={() => setRunning((r) => !r)} className="rounded-full bg-white/10 px-2 py-[1px] text-foreground hover:bg-white/20">{running ? "pause" : "resume"}</button>
         </span>
       </div>
+
+      {/* Configurable threshold */}
+      <div className="mb-2 flex flex-wrap items-center gap-2 text-[10px] text-muted-foreground">
+        <span className="uppercase tracking-widest">Threshold</span>
+        <input type="range" min={50} max={800} step={10} value={threshold} onChange={(e) => setThreshold(Number(e.target.value))} className="h-1 w-32 accent-cyan-glow" />
+        <input type="number" min={20} max={2000} value={threshold} onChange={(e) => setThreshold(Math.min(2000, Math.max(20, Number(e.target.value) || TARGET_MS)))}
+               className="w-16 rounded bg-background/60 px-1.5 py-0.5 font-mono text-[10px] text-foreground ring-1 ring-white/10 focus:ring-cyan-glow" />
+        <span className="font-mono">ms</span>
+        {threshold !== TARGET_MS && <button onClick={() => setThreshold(TARGET_MS)} className="rounded-full bg-white/10 px-2 py-[1px] text-foreground hover:bg-white/20">reset 200</button>}
+      </div>
+
+      {/* Per-ping round-trip bars */}
       <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="h-24 w-full">
-        <defs>
-          <linearGradient id="lat-fill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="oklch(0.82 0.16 210)" stopOpacity="0.45" />
-            <stop offset="100%" stopColor="oklch(0.82 0.16 210)" stopOpacity="0" />
-          </linearGradient>
-        </defs>
-        <line x1="0" x2="100" y1={100 - (target / max) * 100} y2={100 - (target / max) * 100}
+        <line x1="0" x2="100" y1={100 - (threshold / max) * 100} y2={100 - (threshold / max) * 100}
               stroke="oklch(0.7 0.2 15 / 0.55)" strokeWidth="0.6" strokeDasharray="2 2" />
-        {pts && <polyline points={`0,100 ${pts} 100,100`} fill="url(#lat-fill)" stroke="none" />}
-        {pts && <polyline points={pts} fill="none" stroke="oklch(0.82 0.16 210)" strokeWidth="1.2" vectorEffect="non-scaling-stroke" />}
+        {samples.map((s, i) => {
+          const h = (Math.min(s.rtt, max) / max) * 100;
+          return (
+            <rect key={s.at} x={i * barW + barW * 0.12} y={100 - h} width={barW * 0.76} height={h}
+                  fill={s.rtt > threshold ? "oklch(0.7 0.2 15 / 0.85)" : "oklch(0.82 0.16 210 / 0.7)"} />
+          );
+        })}
       </svg>
+
+      {/* Breach timestamps */}
+      <div className="mt-2">
+        <div className="flex items-center justify-between text-[10px] uppercase tracking-widest text-muted-foreground">
+          <span>Breach timestamps</span>
+          <span className="flex items-center gap-2 normal-case">
+            {breaches.length > 0 && (
+              <>
+                <button onClick={exportBreaches} className="inline-flex items-center gap-1 rounded-full bg-white/[0.06] px-2 py-[1px] text-foreground hover:bg-white/[0.12]"><Download className="h-2.5 w-2.5" /> csv</button>
+                <button onClick={() => setBreaches([])} className="rounded-full bg-white/[0.06] px-2 py-[1px] text-foreground hover:bg-white/[0.12]">clear</button>
+              </>
+            )}
+          </span>
+        </div>
+        <ul className="mt-1 max-h-20 space-y-0.5 overflow-y-auto font-mono text-[10px]">
+          {breaches.length === 0 && <li className="text-muted-foreground">None — all pings under {threshold}ms.</li>}
+          {breaches.map((b) => (
+            <li key={b.at} className="flex items-center gap-2">
+              <span className="text-muted-foreground">{new Date(b.at).toLocaleTimeString()}</span>
+              <span className="text-destructive">{b.rtt}ms</span>
+              <span className="text-muted-foreground">(+{b.rtt - threshold})</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+
       {err && <p className="mt-1 text-[10px] text-destructive break-words">Ping error: {err}</p>}
     </div>
   );
