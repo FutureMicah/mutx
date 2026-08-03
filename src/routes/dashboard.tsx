@@ -8,6 +8,8 @@ import { VoiceStudio } from "@/components/voice-studio";
 import { AssistiveTouch, makeDefaultFabActions } from "@/components/assistive-touch";
 import { LatencyMonitor } from "@/components/latency-monitor";
 import { ConsentPanel } from "@/components/consent-panel";
+import { VoiceLibrary } from "@/components/voice-library";
+
 
 export const Route = createFileRoute("/dashboard")({
   head: () => ({
