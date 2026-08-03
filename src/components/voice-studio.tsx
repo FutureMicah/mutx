@@ -272,7 +272,10 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
           setDiag((d) => ({ ...d, state: "done" }));
           const id = crypto.randomUUID();
           setActiveTranscriptId(id);
-          persistCurrent(nextWords, nextTranscript, id, out.detectedLanguage ?? sttLang, sttModel);
+          const h0: Hist = { versions: [nextWords], cursor: 0 };
+          setHist(h0);
+          persistCurrent(nextWords, nextTranscript, id, out.detectedLanguage ?? sttLang, sttModel, h0);
+
           appendAudit({ kind: "record", voice: activeVoiceName, modelId: sttModel, chars: nextTranscript.length, hash: shortHash(nextTranscript) });
         } catch (e) {
           const msg = e instanceof Error ? e.message : "Transcription failed";
