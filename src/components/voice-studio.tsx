@@ -579,6 +579,43 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
             </div>
           )}
 
+          {/* Version history for inline word corrections — undo / redo / what changed */}
+          {hist.versions.length > 0 && (
+            <div className="mt-3 rounded-lg bg-background/40 p-2 ring-1 ring-white/5">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] uppercase tracking-widest text-muted-foreground">
+                <span className="inline-flex items-center gap-1.5"><History className="h-3 w-3" /> Edit history</span>
+                <span className="flex items-center gap-1 normal-case">
+                  <button onClick={undo} disabled={hist.cursor <= 0}
+                          className="inline-flex items-center gap-1 rounded-full bg-white/[0.06] px-2 py-0.5 text-foreground hover:bg-white/[0.12] disabled:opacity-40"><Undo2 className="h-3 w-3" /> undo</button>
+                  <button onClick={redo} disabled={hist.cursor >= hist.versions.length - 1}
+                          className="inline-flex items-center gap-1 rounded-full bg-white/[0.06] px-2 py-0.5 text-foreground hover:bg-white/[0.12] disabled:opacity-40"><Redo2 className="h-3 w-3" /> redo</button>
+                  <span className="ml-1 font-mono">v{hist.cursor + 1}/{hist.versions.length}</span>
+                </span>
+              </div>
+              <ul className="mt-1 max-h-24 space-y-0.5 overflow-y-auto font-mono text-[10px]">
+                {changesInCurrent.length === 0 && <li className="text-muted-foreground">Original transcription — no corrections in this version.</li>}
+                {changesInCurrent.map((c) => (
+                  <li key={c.idx} className="flex items-center gap-1.5">
+                    <span className="text-muted-foreground">#{c.idx + 1}</span>
+                    <span className="text-destructive line-through">{c.from}</span>
+                    <span className="text-muted-foreground">→</span>
+                    <span className="text-cyan-glow">{c.to}</span>
+                  </li>
+                ))}
+              </ul>
+              <div className="mt-1 flex flex-wrap gap-1">
+                {hist.versions.map((v, i) => (
+                  <button key={i} onClick={() => commit(v, false, { ...hist, cursor: i })}
+                          className={`rounded px-1.5 py-0.5 font-mono text-[9.5px] ${i === hist.cursor ? "bg-cyan-glow/15 text-cyan-glow" : "bg-white/[0.05] text-muted-foreground hover:bg-white/[0.1]"}`}>
+                    v{i + 1}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+
+
           {/* Saved transcripts — re-render instantly without re-transcribing */}
           {transcripts.length > 0 && (
             <div className="mt-3 rounded-lg bg-background/40 p-2 ring-1 ring-white/5">
