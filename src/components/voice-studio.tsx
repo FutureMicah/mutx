@@ -28,7 +28,21 @@ type SttPreset = {
 
 const PRESETS_KEY = "mutex_stt_presets_v1";
 const WORDS_KEY = "mutex_transcript_words_v1"; // per-transcript persisted word arrays
-type StoredTranscript = { id: string; voice: string; at: number; language?: string; model?: string; words: Word[]; transcript: string };
+type StoredTranscript = { id: string; voice: string; at: number; language?: string; model?: string; words: Word[]; transcript: string; versions?: Word[][]; cursor?: number };
+type Hist = { versions: Word[][]; cursor: number };
+const EMPTY_HIST: Hist = { versions: [], cursor: -1 };
+/** Words that differ between two versions, for the "what changed" list. */
+function diffWords(prev: Word[] | undefined, next: Word[] | undefined) {
+  if (!prev || !next) return [];
+  const out: Array<{ idx: number; from: string; to: string }> = [];
+  for (let i = 0; i < Math.max(prev.length, next.length); i++) {
+    const a = prev[i] ? (prev[i].punctuated_word ?? prev[i].word) : "";
+    const b = next[i] ? (next[i].punctuated_word ?? next[i].word) : "";
+    if (a !== b) out.push({ idx: i, from: a || "∅", to: b || "∅" });
+  }
+  return out;
+}
+
 function loadTranscripts(): StoredTranscript[] {
   try { return JSON.parse(localStorage.getItem(WORDS_KEY) || "[]"); } catch { return []; }
 }
