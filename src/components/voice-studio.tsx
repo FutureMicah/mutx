@@ -124,7 +124,19 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
   // Persisted transcripts (word-level, editable, re-renders without re-transcribing)
   const [transcripts, setTranscripts] = useState<StoredTranscript[]>([]);
   const [activeTranscriptId, setActiveTranscriptId] = useState<string | null>(null);
+  const [hist, setHist] = useState<Hist>(EMPTY_HIST);
   useEffect(() => { setTranscripts(loadTranscripts()); }, []);
+
+  // Voice library picks broadcast an accent — adopt it here.
+  useEffect(() => {
+    const onPick = (e: Event) => {
+      const key = (e as CustomEvent<string>).detail;
+      if (key && ACCENT_VOICES[key]) { setAccent(key); setActiveProfileId(null); }
+    };
+    window.addEventListener(ACCENT_EVENT, onPick);
+    return () => window.removeEventListener(ACCENT_EVENT, onPick);
+  }, []);
+
 
   // Consent + safety
   const [consent, setConsent] = useState(() => loadConsent());
