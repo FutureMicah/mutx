@@ -290,22 +290,44 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
   };
   const stopRec = () => { recRef.current?.stop(); recRef.current = null; setRecording(false); };
 
-  const editWord = (idx: number, next: string) => {
-    setWords((ws) => {
-      const updated = ws.map((w, i) => i === idx ? { ...w, punctuated_word: next, word: next, confidence: 1 } : w);
-      const joined = updated.map((w) => w.punctuated_word ?? w.word).join(" ");
-      setTranscript(joined);
-      if (activeTranscriptId) persistCurrent(updated, joined, activeTranscriptId, sttLang, sttModel);
-      return updated;
-    });
+  const commit = (updated: Word[], pushVersion: boolean, nextHist?: Hist) => {
+    const joined = updated.map((w) => w.punctuated_word ?? w.word).join(" ");
+    setWords(updated); setTranscript(joined);
+    const h = nextHist ?? (pushVersion
+      ? { versions: [...hist.versions.slice(0, hist.cursor + 1), updated].slice(-30), cursor: Math.min(hist.cursor + 1, 29) }
+      : hist);
+    setHist(h);
+    if (activeTranscriptId) persistCurrent(updated, joined, activeTranscriptId, sttLang, sttModel, h);
   };
+
+  const editWord = (idx: number, next: string) => {
+    const updated = words.map((w, i) => i === idx ? { ...w, punctuated_word: next, word: next, confidence: 1 } : w);
+    commit(updated, true);
+  };
+
+  const undo = () => {
+    if (hist.cursor <= 0) return;
+    const c = hist.cursor - 1;
+    commit(hist.versions[c], false, { ...hist, cursor: c });
+  };
+  const redo = () => {
+    if (hist.cursor >= hist.versions.length - 1) return;
+    const c = hist.cursor + 1;
+    commit(hist.versions[c], false, { ...hist, cursor: c });
+  };
+  const changesInCurrent = useMemo(
+    () => diffWords(hist.versions[hist.cursor - 1], hist.versions[hist.cursor]),
+    [hist],
+  );
 
   const loadStored = (t: StoredTranscript) => {
     setActiveTranscriptId(t.id);
     setWords(t.words); setTranscript(t.transcript);
     setDetectedLang(t.language ?? null);
     setOverallConfidence(null); setSelectedWordIdx(null);
+    setHist(t.versions?.length ? { versions: t.versions, cursor: t.cursor ?? t.versions.length - 1 } : { versions: [t.words], cursor: 0 });
   };
+
   const deleteStored = (id: string) => {
     const list = loadTranscripts().filter((t) => t.id !== id);
     saveTranscripts(list); setTranscripts(list);
