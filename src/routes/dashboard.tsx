@@ -279,19 +279,20 @@ function Dashboard() {
           </div>
           {micError && <p className="mt-3 text-xs text-destructive">Mic error: {micError}. Click the mic to retry — your browser must grant microphone access.</p>}
 
-          {/* Call time meter */}
-          <div className="mt-6 rounded-2xl bg-white/[0.02] p-4 ring-1 ring-white/5">
-            <div className="flex items-center justify-between text-[10px] uppercase tracking-widest text-muted-foreground">
-              <span>{subscribed ? `Plan · ${planMinutes >= 99999 ? "Unmetered" : `${planMinutes} min`}` : "Free trial · 2 min"}</span>
-              <span className="font-mono">{fmtTime(remaining)} left {!muted && !exhausted && <span className="ml-2 inline-flex items-center gap-1 text-cyan-glow"><span className="h-1.5 w-1.5 rounded-full bg-cyan-glow animate-pulse" /> live</span>}</span>
-            </div>
-            <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-white/5">
-              <div className={`h-full rounded-full transition-all ${remaining / capacitySeconds < 0.2 ? "bg-gradient-to-r from-amber-400 to-destructive" : "bg-gradient-to-r from-primary to-accent"}`} style={{ width: `${Math.max(0, (remaining / capacitySeconds) * 100)}%` }} />
-            </div>
+          {/* Real-time usage / call-time meter */}
+          <div className="mt-6">
+            <UsageMeter
+              capacitySeconds={capacitySeconds}
+              usedSeconds={Math.min(usedSeconds, capacitySeconds)}
+              live={!muted && !exhausted}
+              planLabel={subscribed ? (planMinutes >= 99999 ? "Unmetered" : `${planMinutes} min plan`) : "Free trial · 2 min"}
+              onTopUp={() => { setUsedSeconds(capacitySeconds); localStorage.setItem("mutex_used_seconds", String(capacitySeconds)); }}
+            />
             {!subscribed && (
               <p className="mt-2 text-[11px] text-muted-foreground">When your 2 free minutes run out, you'll need to subscribe (minimum 1 hour for $10).</p>
             )}
           </div>
+
 
           <div className="mt-4">
             <LatencyMonitor />
