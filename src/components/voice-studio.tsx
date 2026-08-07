@@ -194,34 +194,65 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
   }, [currentPreset, sttModel, sttLang, detectLang, keywordsInput, diarize, smartFormat, punctuate, utterances, fillerWords, numerals, profanityFilter]);
 
   const speak = async () => {
+    // Guard against rapid double-clicks / Enter-key spam.
+    if (playLockRef.current) return;
+    playLockRef.current = true;
     setErr(null);
     if (!consent.granted) {
       setErr("Cloning consent required — grant it in the Consent & safety panel.");
+      playLockRef.current = false;
       return;
     }
     setBusy(true);
+    setPhase("synthesizing");
+    setProgress(0);
     try {
-      const { audioBase64, mime } = await synth({ data: { text, voiceName: activeVoiceName, accent, stability, similarity, style, speakerBoost, speed, modelId, ...(lockTone ? { seed } : {}) } });
-      let src = `data:${mime};base64,${audioBase64}`;
-      if (consent.watermark) {
-        const bin = atob(audioBase64);
-        const arr = new Uint8Array(bin.length);
-        for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
-        const wm = await watermarkAudio(new Blob([arr], { type: mime }));
-        src = URL.createObjectURL(wm);
+      // When the tone is locked, identical settings + seed reuse the exact same
+      // rendered audio, so the delivery cannot drift between plays.
+      const cacheKey = lockTone
+        ? JSON.stringify([text, activeVoiceName, accent, stability, similarity, style, speakerBoost, speed, modelId, seed, consent.watermark])
+        : null;
+      let src = cacheKey && renderCacheRef.current?.key === cacheKey ? renderCacheRef.current.src : null;
+
+      if (src) {
+        setPhase("playing");
+      } else {
+        const { audioBase64, mime } = await synth({ data: { text, voiceName: activeVoiceName, accent, stability, similarity, style, speakerBoost, speed, modelId, ...(lockTone ? { seed } : {}) } });
+        src = `data:${mime};base64,${audioBase64}`;
+        if (consent.watermark) {
+          setPhase("watermarking");
+          const bin = atob(audioBase64);
+          const arr = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+          const wm = await watermarkAudio(new Blob([arr], { type: mime }));
+          src = URL.createObjectURL(wm);
+        }
+        if (cacheKey) {
+          if (renderCacheRef.current?.src.startsWith("blob:") && renderCacheRef.current.src !== src) URL.revokeObjectURL(renderCacheRef.current.src);
+          renderCacheRef.current = { key: cacheKey, src };
+        }
+        appendAudit({
+          kind: "tts", voice: activeVoiceName, accent: accent !== "default" ? accent : undefined,
+          modelId, chars: text.length, watermark: consent.watermark, hash: shortHash(text),
+        });
       }
-      appendAudit({
-        kind: "tts", voice: activeVoiceName, accent: accent !== "default" ? accent : undefined,
-        modelId, chars: text.length, watermark: consent.watermark, hash: shortHash(text),
-      });
+
       const a = new Audio(src);
       audioRef.current?.pause(); audioRef.current = a;
-      a.onended = () => setPlaying(false);
-      await a.play(); setPlaying(true);
-    } catch (e) { setErr(e instanceof Error ? e.message : "TTS failed"); }
-    finally { setBusy(false); }
+      a.ontimeupdate = () => { if (a.duration) setProgress(a.currentTime / a.duration); };
+      a.onended = () => { setPlaying(false); setPhase("idle"); setProgress(1); };
+      a.onerror = () => { setPlaying(false); setPhase("idle"); setErr("Playback failed"); };
+      setPhase("playing");
+      await a.play();
+      setPlaying(true);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "TTS failed");
+      setPhase("idle");
+    }
+    finally { setBusy(false); playLockRef.current = false; }
   };
-  const stop = () => { audioRef.current?.pause(); setPlaying(false); };
+  const stop = () => { audioRef.current?.pause(); setPlaying(false); setPhase("idle"); setProgress(0); };
+
 
   const persistCurrent = (nextWords: Word[], nextTranscript: string, id: string, lang?: string, model?: string, history?: Hist) => {
     const list = loadTranscripts();
