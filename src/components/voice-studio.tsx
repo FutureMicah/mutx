@@ -676,6 +676,12 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
             </div>
           )}
 
+          {/* Side-by-side version diff + one-click restore */}
+          {hist.versions.length > 1 && (
+            <VersionCompare versions={hist.versions} cursor={hist.cursor} onRestore={restoreVersion} />
+          )}
+
+
 
 
           {/* Saved transcripts — re-render instantly without re-transcribing */}
