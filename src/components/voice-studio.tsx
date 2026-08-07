@@ -452,7 +452,9 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
             <button onClick={() => setSeed(Math.floor(Math.random() * 1_000_000))} disabled={!lockTone}
                     className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] hover:bg-white/20 disabled:opacity-40">new seed</button>
             <span className="w-full text-[10px] text-muted-foreground">
-              {lockTone ? "Delivery stays identical across plays. Raise Stability for even less variation." : "Unlocked: the model re-samples each play, so tone varies."}
+              {lockTone
+                ? "Delivery stays identical across plays — the render is reused until you change the seed, text or knobs."
+                : "Unlocked: the model re-samples each play, so tone varies."}
             </span>
           </div>
 
@@ -461,13 +463,37 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
               <button onClick={stop} className="inline-flex items-center gap-1.5 rounded-full bg-destructive px-4 py-2 text-xs font-semibold text-background"><Square className="h-3.5 w-3.5" /> Stop</button>
             ) : (
               <button onClick={speak} disabled={busy || !text.trim() || !consent.granted}
-                title={!consent.granted ? "Grant cloning consent to enable" : undefined}
-                className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-primary to-accent px-4 py-2 text-xs font-semibold text-background disabled:opacity-60">
-                {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : consent.granted ? <Play className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />} Speak as {accent !== "default" ? ACCENT_VOICES[accent].label : activeVoiceName}
+                aria-busy={busy}
+                title={!consent.granted ? "Grant cloning consent to enable" : busy ? "Already working — one render at a time" : undefined}
+                className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-primary to-accent px-4 py-2 text-xs font-semibold text-background disabled:cursor-not-allowed disabled:opacity-60">
+                {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : consent.granted ? <Play className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
+                {busy
+                  ? phase === "watermarking" ? "Watermarking…" : "Synthesizing…"
+                  : `Speak as ${accent !== "default" ? ACCENT_VOICES[accent].label : activeVoiceName}`}
               </button>
             )}
             <span className="text-[10px] text-muted-foreground">MP3 · 128kbps{consent.watermark ? " · watermarked" : ""}</span>
+            {lockTone && renderCacheRef.current && !busy && (
+              <span className="rounded-full bg-cyan-glow/10 px-2 py-0.5 font-mono text-[9.5px] text-cyan-glow">tone cached · seed {seed}</span>
+            )}
           </div>
+
+          {/* Loading / playback progress */}
+          {(busy || playing) && (
+            <div className="mt-2">
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/5">
+                <div
+                  className={`h-full rounded-full ${busy ? "w-1/3 animate-pulse bg-gradient-to-r from-primary to-accent" : "bg-gradient-to-r from-cyan-glow to-primary"}`}
+                  style={busy ? undefined : { width: `${Math.round(progress * 100)}%`, transition: "width 120ms linear" }}
+                />
+              </div>
+              <div className="mt-1 flex items-center justify-between font-mono text-[9.5px] text-muted-foreground">
+                <span>{busy ? (phase === "watermarking" ? "applying watermark" : "rendering audio") : "playing"}</span>
+                <span>{busy ? "…" : `${Math.round(progress * 100)}%`}</span>
+              </div>
+            </div>
+          )}
+
           {!consent.granted && (
             <div className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-amber-400/10 px-2.5 py-1.5 text-[10.5px] text-amber-300 ring-1 ring-amber-400/30">
               <ShieldAlert className="h-3 w-3" /> Cloning is locked. Grant consent in the Consent &amp; safety panel above.
