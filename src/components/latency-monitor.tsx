@@ -27,15 +27,70 @@ export function LatencyMonitor({ intervalMs = 1000, target = TARGET_MS }: { inte
   const mountedRef = useRef(true);
   const thresholdRef = useRef(target);
 
-  // Persisted, configurable threshold (default 200 ms)
+  // Breach notifications (popup + optional sound)
+  const [alertsOn, setAlertsOn] = useState(true);
+  const [soundOn, setSoundOn] = useState(true);
+  const [alert, setAlert] = useState<Sample | null>(null);
+  const alertsRef = useRef(true);
+  const soundRef = useRef(true);
+  const lastAlertRef = useRef(0);
+  const dismissRef = useRef<number | null>(null);
+
+  const beep = useCallback(() => {
+    try {
+      const Ctx: typeof AudioContext = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const ctx = new Ctx();
+      const now = ctx.currentTime;
+      [880, 660].forEach((f, i) => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = "triangle";
+        osc.frequency.value = f;
+        g.gain.setValueAtTime(0, now + i * 0.14);
+        g.gain.linearRampToValueAtTime(0.18, now + i * 0.14 + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.14 + 0.12);
+        osc.connect(g); g.connect(ctx.destination);
+        osc.start(now + i * 0.14); osc.stop(now + i * 0.14 + 0.13);
+      });
+      window.setTimeout(() => ctx.close().catch(() => {}), 600);
+    } catch { /* audio blocked */ }
+  }, []);
+
+  const notifyBreach = useCallback((s: Sample) => {
+    if (!alertsRef.current) return;
+    const now = Date.now();
+    if (now - lastAlertRef.current < ALERT_COOLDOWN_MS) return;
+    lastAlertRef.current = now;
+    setAlert(s);
+    if (soundRef.current) beep();
+    if (dismissRef.current) clearTimeout(dismissRef.current);
+    dismissRef.current = window.setTimeout(() => setAlert(null), 6000);
+  }, [beep]);
+
+  // Persisted, configurable threshold (default 200 ms) + alert prefs
   useEffect(() => {
     const raw = Number(localStorage.getItem(THRESHOLD_KEY));
     if (raw >= 20 && raw <= 2000) { setThreshold(raw); thresholdRef.current = raw; }
+    const a = localStorage.getItem(ALERTS_KEY);
+    if (a !== null) { const v = a === "1"; setAlertsOn(v); alertsRef.current = v; }
+    const s = localStorage.getItem(SOUND_KEY);
+    if (s !== null) { const v = s === "1"; setSoundOn(v); soundRef.current = v; }
   }, []);
   useEffect(() => {
     thresholdRef.current = threshold;
     try { localStorage.setItem(THRESHOLD_KEY, String(threshold)); } catch { /* quota */ }
   }, [threshold]);
+  useEffect(() => {
+    alertsRef.current = alertsOn;
+    try { localStorage.setItem(ALERTS_KEY, alertsOn ? "1" : "0"); } catch { /* quota */ }
+    if (!alertsOn) setAlert(null);
+  }, [alertsOn]);
+  useEffect(() => {
+    soundRef.current = soundOn;
+    try { localStorage.setItem(SOUND_KEY, soundOn ? "1" : "0"); } catch { /* quota */ }
+  }, [soundOn]);
+  useEffect(() => () => { if (dismissRef.current) clearTimeout(dismissRef.current); }, []);
+
 
   useEffect(() => () => { mountedRef.current = false; if (timerRef.current) clearTimeout(timerRef.current); }, []);
 
