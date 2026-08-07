@@ -39,13 +39,8 @@ const PLANS: Plan[] = [
 ];
 const TRIAL_SECONDS = 120; // 2 minutes free on signup
 
-function fmtTime(s: number) {
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const ss = s % 60;
-  if (h > 0) return `${h}h ${String(m).padStart(2, "0")}m`;
-  return `${String(m).padStart(2, "0")}:${String(ss).padStart(2, "0")}`;
-}
+
+
 
 function Dashboard() {
   const [user, setUser] = useState<{ email: string } | null>(null);
