@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Gauge, Timer, Flame } from "lucide-react";
 
 /** Real-time call-time usage meter: segmented ring + tick bar + live burn rate.
- *  Purely presentational — parent owns the seconds accounting. */
+ *  Purely presentational — the parent owns the seconds accounting. */
 export function UsageMeter({
   capacitySeconds,
   usedSeconds,
@@ -21,7 +21,7 @@ export function UsageMeter({
   const pctLeft = 1 - pctUsed;
   const low = pctLeft < 0.2;
 
-  // Live burn rate (seconds consumed per minute over the last 60s window)
+  // Live burn rate — seconds consumed per minute over a rolling 60s window
   const [rate, setRate] = useState(0);
   const windowRef = useRef<Array<{ t: number; used: number }>>([]);
   useEffect(() => {
@@ -31,18 +31,16 @@ export function UsageMeter({
     if (w.length > 1) {
       const dt = (w[w.length - 1].t - w[0].t) / 1000;
       const du = w[w.length - 1].used - w[0].used;
-      setRate(dt > 0 ? Math.min(60, Math.round((du / dt) * 60)) : 0);
+      setRate(dt > 0 ? Math.min(60, Math.max(0, Math.round((du / dt) * 60))) : 0);
     }
   }, [usedSeconds]);
 
-  const R = 44;
-  const C = 2 * Math.PI * R;
   const SEGMENTS = 48;
   const filled = Math.round(SEGMENTS * pctLeft);
 
   return (
     <div className="rounded-2xl bg-white/[0.02] p-4 ring-1 ring-white/5">
-      <div className="flex items-center justify-between text-[10px] uppercase tracking-widest text-muted-foreground">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] uppercase tracking-widest text-muted-foreground">
         <span className="inline-flex items-center gap-1.5"><Gauge className="h-3 w-3" /> Usage · {planLabel}</span>
         <span className="inline-flex items-center gap-2 font-mono normal-case">
           {live && <span className="inline-flex items-center gap-1 text-cyan-glow"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-cyan-glow" /> live</span>}
@@ -51,57 +49,27 @@ export function UsageMeter({
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-4">
-        {/* Segmented ring */}
+        {/* Segmented ring — one tick per segment, lit up to the remaining share */}
         <div className="relative h-[112px] w-[112px] shrink-0">
-          <svg viewBox="0 0 112 112" className="h-full w-full -rotate-90">
-            <circle cx="56" cy="56" r={R} fill="none" stroke="oklch(1 0 0 / 0.07)" strokeWidth="8" />
-            <circle
-              cx="56" cy="56" r={R} fill="none" strokeWidth="8" strokeLinecap="butt"
-              stroke={low ? "oklch(0.78 0.16 70)" : "oklch(0.82 0.16 210)"}
-              strokeDasharray={`${(C / SEGMENTS) * 0.62} ${(C / SEGMENTS) * 0.38}`}
-              style={{
-                strokeDashoffset: 0,
-                clipPath: "none",
-                opacity: 1,
-                transition: "stroke 300ms linear",
-                strokeDasharray: `${(C / SEGMENTS) * 0.62} ${(C / SEGMENTS) * 0.38}`,
-              }}
-              pathLength={SEGMENTS}
-              strokeDashoffset={0}
-              // draw only the filled arc using a second mask circle below
-              opacity={0.18}
-            />
-            <circle
-              cx="56" cy="56" r={R} fill="none" strokeWidth="8" strokeLinecap="butt"
-              stroke={low ? "oklch(0.72 0.19 40)" : "oklch(0.82 0.16 210)"}
-              pathLength={SEGMENTS}
-              strokeDasharray={`${0.62} ${0.38}`}
-              strokeDashoffset={0}
-              style={{
-                clipPath: undefined,
-                transition: "stroke-dasharray 400ms linear",
-                filter: live ? "drop-shadow(0 0 6px oklch(0.82 0.16 210 / 0.55))" : undefined,
-              }}
-              // reveal only `filled` segments via a dash pattern trick
-              strokeOpacity={1}
-              d={undefined}
-              transform={undefined}
-              {...{ "stroke-dasharray": `${0.62} ${0.38}`, }}
-              clipPath={undefined}
-              mask={undefined}
-              pointerEvents="none"
-              // hide the unfilled tail
-              strokeMiterlimit={1}
-              // trick: shorten with a wedge overlay drawn after
-            />
-            <circle
-              cx="56" cy="56" r={R} fill="none" strokeWidth="9"
-              stroke="var(--color-background, #060b18)"
-              pathLength={SEGMENTS}
-              strokeDasharray={`${SEGMENTS - filled} ${filled}`}
-              strokeDashoffset={-filled}
-              style={{ transition: "stroke-dasharray 400ms linear, stroke-dashoffset 400ms linear" }}
-            />
+          <svg viewBox="0 0 112 112" className="h-full w-full">
+            {Array.from({ length: SEGMENTS }).map((_, i) => {
+              const on = i < filled;
+              const angle = (i / SEGMENTS) * 360 - 90;
+              return (
+                <line
+                  key={i}
+                  x1="56" y1="12" x2="56" y2="22"
+                  transform={`rotate(${angle + 90} 56 56)`}
+                  strokeWidth="4"
+                  strokeLinecap="round"
+                  stroke={on ? (low ? "oklch(0.75 0.18 55)" : "oklch(0.82 0.16 210)") : "oklch(1 0 0 / 0.08)"}
+                  style={{
+                    transition: "stroke 250ms linear",
+                    filter: on && live ? "drop-shadow(0 0 4px oklch(0.82 0.16 210 / 0.6))" : undefined,
+                  }}
+                />
+              );
+            })}
           </svg>
           <div className="absolute inset-0 grid place-content-center text-center">
             <div className="font-mono text-lg leading-none">{fmt(remaining)}</div>
