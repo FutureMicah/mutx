@@ -353,7 +353,15 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
     const c = hist.cursor + 1;
     commit(hist.versions[c], false, { ...hist, cursor: c });
   };
+  /** Restore an earlier version as a new head, so the restore itself is undoable. */
+  const restoreVersion = (index: number) => {
+    const v = hist.versions[index];
+    if (!v || index === hist.cursor) return;
+    commit(v, true);
+  };
+
   const changesInCurrent = useMemo(
+
     () => diffWords(hist.versions[hist.cursor - 1], hist.versions[hist.cursor]),
     [hist],
   );
