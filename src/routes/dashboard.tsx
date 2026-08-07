@@ -9,6 +9,9 @@ import { AssistiveTouch, makeDefaultFabActions } from "@/components/assistive-to
 import { LatencyMonitor } from "@/components/latency-monitor";
 import { ConsentPanel } from "@/components/consent-panel";
 import { VoiceLibrary } from "@/components/voice-library";
+import { UsageMeter } from "@/components/usage-meter";
+import { AuditViewer } from "@/components/audit-viewer";
+
 
 
 export const Route = createFileRoute("/dashboard")({
@@ -362,8 +365,12 @@ function Dashboard() {
           <ConsentPanel />
         </div>
         <div className="lg:col-span-3">
+          <AuditViewer />
+        </div>
+        <div className="lg:col-span-3">
           <VoiceLibrary />
         </div>
+
 
         <VoiceStudio activeVoiceName={VOICES[activeVoice].name} />
         <RecordingHistory activeVoiceName={VOICES[activeVoice].name} />
