@@ -1,13 +1,17 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { Activity, AlertTriangle, Download } from "lucide-react";
+import { Activity, AlertTriangle, Download, Bell, BellOff, Volume2, VolumeX, X } from "lucide-react";
 import { pingLatency } from "@/lib/api/ping.functions";
 import { downloadText } from "@/lib/transcript-export";
 
 const TARGET_MS = 200;
 const THRESHOLD_KEY = "mutex_latency_threshold_v1";
+const ALERTS_KEY = "mutex_latency_alerts_v1";
+const SOUND_KEY = "mutex_latency_alert_sound_v1";
+const ALERT_COOLDOWN_MS = 8000;
 
 type Sample = { at: number; rtt: number };
+
 
 /** Live end-to-end latency monitor — pings the server every 1s, charts each
  *  round trip, and logs a timestamp whenever it breaches the threshold. */
