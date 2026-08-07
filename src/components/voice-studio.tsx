@@ -90,7 +90,12 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
+  const [phase, setPhase] = useState<"idle" | "synthesizing" | "watermarking" | "playing">("idle");
+  const [progress, setProgress] = useState(0);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const playLockRef = useRef(false);
+  const renderCacheRef = useRef<{ key: string; src: string } | null>(null);
+
 
   // Per-voice STT preset — persisted per activeVoiceName
   const [presets, setPresets] = useState<Record<string, SttPreset>>({});
