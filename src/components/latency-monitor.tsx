@@ -107,7 +107,7 @@ export function LatencyMonitor({ intervalMs = 1000, target = TARGET_MS }: { inte
         setErr(null);
         setCurrent(rtt);
         setSamples((h) => [...h.slice(-59), s]);
-        if (rtt > thresholdRef.current) setBreaches((b) => [s, ...b].slice(0, 50));
+        if (rtt > thresholdRef.current) { setBreaches((b) => [s, ...b].slice(0, 50)); notifyBreach(s); }
       } catch (e) {
         if (cancelled || !mountedRef.current) return;
         setErr(e instanceof Error ? e.message : "ping failed");
