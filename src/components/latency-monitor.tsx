@@ -117,7 +117,7 @@ export function LatencyMonitor({ intervalMs = 1000, target = TARGET_MS }: { inte
     };
     loop();
     return () => { cancelled = true; if (timerRef.current) clearTimeout(timerRef.current); };
-  }, [running, intervalMs, ping]);
+  }, [running, intervalMs, ping, notifyBreach]);
 
   const rtts = samples.map((s) => s.rtt);
   const max = Math.max(threshold * 1.5, ...rtts, 250);
