@@ -6,6 +6,8 @@ import { createRecorder, bufToB64 } from "@/lib/recording";
 import { loadConsent, appendAudit, shortHash, watermarkAudio } from "@/lib/consent";
 import { toSRT, toVTT, toJSON, downloadText } from "@/lib/transcript-export";
 import { ACCENT_EVENT } from "@/lib/voice-catalog";
+import { VersionCompare } from "@/components/version-compare";
+
 
 
 type DiagState = "idle" | "requesting-mic" | "recording" | "encoding" | "uploading" | "done" | "error";
