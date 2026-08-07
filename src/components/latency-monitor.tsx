@@ -1,13 +1,17 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { Activity, AlertTriangle, Download } from "lucide-react";
+import { Activity, AlertTriangle, Download, Bell, BellOff, Volume2, VolumeX, X } from "lucide-react";
 import { pingLatency } from "@/lib/api/ping.functions";
 import { downloadText } from "@/lib/transcript-export";
 
 const TARGET_MS = 200;
 const THRESHOLD_KEY = "mutex_latency_threshold_v1";
+const ALERTS_KEY = "mutex_latency_alerts_v1";
+const SOUND_KEY = "mutex_latency_alert_sound_v1";
+const ALERT_COOLDOWN_MS = 8000;
 
 type Sample = { at: number; rtt: number };
+
 
 /** Live end-to-end latency monitor — pings the server every 1s, charts each
  *  round trip, and logs a timestamp whenever it breaches the threshold. */
@@ -23,15 +27,70 @@ export function LatencyMonitor({ intervalMs = 1000, target = TARGET_MS }: { inte
   const mountedRef = useRef(true);
   const thresholdRef = useRef(target);
 
-  // Persisted, configurable threshold (default 200 ms)
+  // Breach notifications (popup + optional sound)
+  const [alertsOn, setAlertsOn] = useState(true);
+  const [soundOn, setSoundOn] = useState(true);
+  const [alert, setAlert] = useState<Sample | null>(null);
+  const alertsRef = useRef(true);
+  const soundRef = useRef(true);
+  const lastAlertRef = useRef(0);
+  const dismissRef = useRef<number | null>(null);
+
+  const beep = useCallback(() => {
+    try {
+      const Ctx: typeof AudioContext = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const ctx = new Ctx();
+      const now = ctx.currentTime;
+      [880, 660].forEach((f, i) => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = "triangle";
+        osc.frequency.value = f;
+        g.gain.setValueAtTime(0, now + i * 0.14);
+        g.gain.linearRampToValueAtTime(0.18, now + i * 0.14 + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.14 + 0.12);
+        osc.connect(g); g.connect(ctx.destination);
+        osc.start(now + i * 0.14); osc.stop(now + i * 0.14 + 0.13);
+      });
+      window.setTimeout(() => ctx.close().catch(() => {}), 600);
+    } catch { /* audio blocked */ }
+  }, []);
+
+  const notifyBreach = useCallback((s: Sample) => {
+    if (!alertsRef.current) return;
+    const now = Date.now();
+    if (now - lastAlertRef.current < ALERT_COOLDOWN_MS) return;
+    lastAlertRef.current = now;
+    setAlert(s);
+    if (soundRef.current) beep();
+    if (dismissRef.current) clearTimeout(dismissRef.current);
+    dismissRef.current = window.setTimeout(() => setAlert(null), 6000);
+  }, [beep]);
+
+  // Persisted, configurable threshold (default 200 ms) + alert prefs
   useEffect(() => {
     const raw = Number(localStorage.getItem(THRESHOLD_KEY));
     if (raw >= 20 && raw <= 2000) { setThreshold(raw); thresholdRef.current = raw; }
+    const a = localStorage.getItem(ALERTS_KEY);
+    if (a !== null) { const v = a === "1"; setAlertsOn(v); alertsRef.current = v; }
+    const s = localStorage.getItem(SOUND_KEY);
+    if (s !== null) { const v = s === "1"; setSoundOn(v); soundRef.current = v; }
   }, []);
   useEffect(() => {
     thresholdRef.current = threshold;
     try { localStorage.setItem(THRESHOLD_KEY, String(threshold)); } catch { /* quota */ }
   }, [threshold]);
+  useEffect(() => {
+    alertsRef.current = alertsOn;
+    try { localStorage.setItem(ALERTS_KEY, alertsOn ? "1" : "0"); } catch { /* quota */ }
+    if (!alertsOn) setAlert(null);
+  }, [alertsOn]);
+  useEffect(() => {
+    soundRef.current = soundOn;
+    try { localStorage.setItem(SOUND_KEY, soundOn ? "1" : "0"); } catch { /* quota */ }
+  }, [soundOn]);
+  useEffect(() => () => { if (dismissRef.current) clearTimeout(dismissRef.current); }, []);
+
 
   useEffect(() => () => { mountedRef.current = false; if (timerRef.current) clearTimeout(timerRef.current); }, []);
 
@@ -48,7 +107,7 @@ export function LatencyMonitor({ intervalMs = 1000, target = TARGET_MS }: { inte
         setErr(null);
         setCurrent(rtt);
         setSamples((h) => [...h.slice(-59), s]);
-        if (rtt > thresholdRef.current) setBreaches((b) => [s, ...b].slice(0, 50));
+        if (rtt > thresholdRef.current) { setBreaches((b) => [s, ...b].slice(0, 50)); notifyBreach(s); }
       } catch (e) {
         if (cancelled || !mountedRef.current) return;
         setErr(e instanceof Error ? e.message : "ping failed");
@@ -58,7 +117,7 @@ export function LatencyMonitor({ intervalMs = 1000, target = TARGET_MS }: { inte
     };
     loop();
     return () => { cancelled = true; if (timerRef.current) clearTimeout(timerRef.current); };
-  }, [running, intervalMs, ping]);
+  }, [running, intervalMs, ping, notifyBreach]);
 
   const rtts = samples.map((s) => s.rtt);
   const max = Math.max(threshold * 1.5, ...rtts, 250);
@@ -74,7 +133,21 @@ export function LatencyMonitor({ intervalMs = 1000, target = TARGET_MS }: { inte
   };
 
   return (
-    <div className="rounded-2xl bg-white/[0.02] p-4 ring-1 ring-white/5">
+    <div className="relative rounded-2xl bg-white/[0.02] p-4 ring-1 ring-white/5">
+      {/* Breach notification popup */}
+      {alert && (
+        <div role="alert" className="absolute inset-x-3 top-3 z-20 flex items-start gap-2 rounded-xl bg-destructive/15 px-3 py-2 ring-1 ring-destructive/40 backdrop-blur">
+          <AlertTriangle className="mt-[2px] h-4 w-4 shrink-0 text-destructive" />
+          <div className="min-w-0 flex-1 text-[11px]">
+            <div className="font-semibold text-destructive">Latency breach · {alert.rtt}ms</div>
+            <div className="text-muted-foreground">
+              {new Date(alert.at).toLocaleTimeString()} — {alert.rtt - threshold}ms over your {threshold}ms threshold.
+            </div>
+          </div>
+          <button onClick={() => setAlert(null)} aria-label="Dismiss alert" className="rounded-full bg-white/10 p-1 hover:bg-white/20"><X className="h-3 w-3" /></button>
+        </div>
+      )}
+
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[10px] uppercase tracking-widest text-muted-foreground">
         <span className="flex items-center gap-1.5">
           <Activity className="h-3 w-3" /> Live E2E · {current ?? "—"}ms
@@ -86,6 +159,21 @@ export function LatencyMonitor({ intervalMs = 1000, target = TARGET_MS }: { inte
           <button onClick={() => setRunning((r) => !r)} className="rounded-full bg-white/10 px-2 py-[1px] text-foreground hover:bg-white/20">{running ? "pause" : "resume"}</button>
         </span>
       </div>
+
+      {/* Breach notification controls */}
+      <div className="mb-2 flex flex-wrap items-center gap-1.5 text-[10px]">
+        <span className="uppercase tracking-widest text-muted-foreground">Alerts</span>
+        <button onClick={() => setAlertsOn((v) => !v)}
+          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium ring-1 ${alertsOn ? "bg-cyan-glow/15 text-cyan-glow ring-cyan-glow/30" : "bg-white/[0.05] text-muted-foreground ring-white/10"}`}>
+          {alertsOn ? <Bell className="h-3 w-3" /> : <BellOff className="h-3 w-3" />} popup {alertsOn ? "on" : "off"}
+        </button>
+        <button onClick={() => { setSoundOn((v) => !v); if (!soundOn) beep(); }} disabled={!alertsOn}
+          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium ring-1 disabled:opacity-40 ${soundOn ? "bg-cyan-glow/15 text-cyan-glow ring-cyan-glow/30" : "bg-white/[0.05] text-muted-foreground ring-white/10"}`}>
+          {soundOn ? <Volume2 className="h-3 w-3" /> : <VolumeX className="h-3 w-3" />} sound {soundOn ? "on" : "off"}
+        </button>
+        <span className="text-muted-foreground">re-alerts at most every {ALERT_COOLDOWN_MS / 1000}s</span>
+      </div>
+
 
       {/* Configurable threshold */}
       <div className="mb-2 flex flex-wrap items-center gap-2 text-[10px] text-muted-foreground">

@@ -6,6 +6,8 @@ import { createRecorder, bufToB64 } from "@/lib/recording";
 import { loadConsent, appendAudit, shortHash, watermarkAudio } from "@/lib/consent";
 import { toSRT, toVTT, toJSON, downloadText } from "@/lib/transcript-export";
 import { ACCENT_EVENT } from "@/lib/voice-catalog";
+import { VersionCompare } from "@/components/version-compare";
+
 
 
 type DiagState = "idle" | "requesting-mic" | "recording" | "encoding" | "uploading" | "done" | "error";
@@ -90,7 +92,12 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
+  const [phase, setPhase] = useState<"idle" | "synthesizing" | "watermarking" | "playing">("idle");
+  const [progress, setProgress] = useState(0);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const playLockRef = useRef(false);
+  const renderCacheRef = useRef<{ key: string; src: string } | null>(null);
+
 
   // Per-voice STT preset — persisted per activeVoiceName
   const [presets, setPresets] = useState<Record<string, SttPreset>>({});
@@ -194,34 +201,65 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
   }, [currentPreset, sttModel, sttLang, detectLang, keywordsInput, diarize, smartFormat, punctuate, utterances, fillerWords, numerals, profanityFilter]);
 
   const speak = async () => {
+    // Guard against rapid double-clicks / Enter-key spam.
+    if (playLockRef.current) return;
+    playLockRef.current = true;
     setErr(null);
     if (!consent.granted) {
       setErr("Cloning consent required — grant it in the Consent & safety panel.");
+      playLockRef.current = false;
       return;
     }
     setBusy(true);
+    setPhase("synthesizing");
+    setProgress(0);
     try {
-      const { audioBase64, mime } = await synth({ data: { text, voiceName: activeVoiceName, accent, stability, similarity, style, speakerBoost, speed, modelId, ...(lockTone ? { seed } : {}) } });
-      let src = `data:${mime};base64,${audioBase64}`;
-      if (consent.watermark) {
-        const bin = atob(audioBase64);
-        const arr = new Uint8Array(bin.length);
-        for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
-        const wm = await watermarkAudio(new Blob([arr], { type: mime }));
-        src = URL.createObjectURL(wm);
+      // When the tone is locked, identical settings + seed reuse the exact same
+      // rendered audio, so the delivery cannot drift between plays.
+      const cacheKey = lockTone
+        ? JSON.stringify([text, activeVoiceName, accent, stability, similarity, style, speakerBoost, speed, modelId, seed, consent.watermark])
+        : null;
+      let src = cacheKey && renderCacheRef.current?.key === cacheKey ? renderCacheRef.current.src : null;
+
+      if (src) {
+        setPhase("playing");
+      } else {
+        const { audioBase64, mime } = await synth({ data: { text, voiceName: activeVoiceName, accent, stability, similarity, style, speakerBoost, speed, modelId, ...(lockTone ? { seed } : {}) } });
+        src = `data:${mime};base64,${audioBase64}`;
+        if (consent.watermark) {
+          setPhase("watermarking");
+          const bin = atob(audioBase64);
+          const arr = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+          const wm = await watermarkAudio(new Blob([arr], { type: mime }));
+          src = URL.createObjectURL(wm);
+        }
+        if (cacheKey) {
+          if (renderCacheRef.current?.src.startsWith("blob:") && renderCacheRef.current.src !== src) URL.revokeObjectURL(renderCacheRef.current.src);
+          renderCacheRef.current = { key: cacheKey, src };
+        }
+        appendAudit({
+          kind: "tts", voice: activeVoiceName, accent: accent !== "default" ? accent : undefined,
+          modelId, chars: text.length, watermark: consent.watermark, hash: shortHash(text),
+        });
       }
-      appendAudit({
-        kind: "tts", voice: activeVoiceName, accent: accent !== "default" ? accent : undefined,
-        modelId, chars: text.length, watermark: consent.watermark, hash: shortHash(text),
-      });
+
       const a = new Audio(src);
       audioRef.current?.pause(); audioRef.current = a;
-      a.onended = () => setPlaying(false);
-      await a.play(); setPlaying(true);
-    } catch (e) { setErr(e instanceof Error ? e.message : "TTS failed"); }
-    finally { setBusy(false); }
+      a.ontimeupdate = () => { if (a.duration) setProgress(a.currentTime / a.duration); };
+      a.onended = () => { setPlaying(false); setPhase("idle"); setProgress(1); };
+      a.onerror = () => { setPlaying(false); setPhase("idle"); setErr("Playback failed"); };
+      setPhase("playing");
+      await a.play();
+      setPlaying(true);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "TTS failed");
+      setPhase("idle");
+    }
+    finally { setBusy(false); playLockRef.current = false; }
   };
-  const stop = () => { audioRef.current?.pause(); setPlaying(false); };
+  const stop = () => { audioRef.current?.pause(); setPlaying(false); setPhase("idle"); setProgress(0); };
+
 
   const persistCurrent = (nextWords: Word[], nextTranscript: string, id: string, lang?: string, model?: string, history?: Hist) => {
     const list = loadTranscripts();
@@ -315,7 +353,15 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
     const c = hist.cursor + 1;
     commit(hist.versions[c], false, { ...hist, cursor: c });
   };
+  /** Restore an earlier version as a new head, so the restore itself is undoable. */
+  const restoreVersion = (index: number) => {
+    const v = hist.versions[index];
+    if (!v || index === hist.cursor) return;
+    commit(v, true);
+  };
+
   const changesInCurrent = useMemo(
+
     () => diffWords(hist.versions[hist.cursor - 1], hist.versions[hist.cursor]),
     [hist],
   );
@@ -416,7 +462,9 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
             <button onClick={() => setSeed(Math.floor(Math.random() * 1_000_000))} disabled={!lockTone}
                     className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] hover:bg-white/20 disabled:opacity-40">new seed</button>
             <span className="w-full text-[10px] text-muted-foreground">
-              {lockTone ? "Delivery stays identical across plays. Raise Stability for even less variation." : "Unlocked: the model re-samples each play, so tone varies."}
+              {lockTone
+                ? "Delivery stays identical across plays — the render is reused until you change the seed, text or knobs."
+                : "Unlocked: the model re-samples each play, so tone varies."}
             </span>
           </div>
 
@@ -425,13 +473,37 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
               <button onClick={stop} className="inline-flex items-center gap-1.5 rounded-full bg-destructive px-4 py-2 text-xs font-semibold text-background"><Square className="h-3.5 w-3.5" /> Stop</button>
             ) : (
               <button onClick={speak} disabled={busy || !text.trim() || !consent.granted}
-                title={!consent.granted ? "Grant cloning consent to enable" : undefined}
-                className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-primary to-accent px-4 py-2 text-xs font-semibold text-background disabled:opacity-60">
-                {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : consent.granted ? <Play className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />} Speak as {accent !== "default" ? ACCENT_VOICES[accent].label : activeVoiceName}
+                aria-busy={busy}
+                title={!consent.granted ? "Grant cloning consent to enable" : busy ? "Already working — one render at a time" : undefined}
+                className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-primary to-accent px-4 py-2 text-xs font-semibold text-background disabled:cursor-not-allowed disabled:opacity-60">
+                {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : consent.granted ? <Play className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
+                {busy
+                  ? phase === "watermarking" ? "Watermarking…" : "Synthesizing…"
+                  : `Speak as ${accent !== "default" ? ACCENT_VOICES[accent].label : activeVoiceName}`}
               </button>
             )}
             <span className="text-[10px] text-muted-foreground">MP3 · 128kbps{consent.watermark ? " · watermarked" : ""}</span>
+            {lockTone && renderCacheRef.current && !busy && (
+              <span className="rounded-full bg-cyan-glow/10 px-2 py-0.5 font-mono text-[9.5px] text-cyan-glow">tone cached · seed {seed}</span>
+            )}
           </div>
+
+          {/* Loading / playback progress */}
+          {(busy || playing) && (
+            <div className="mt-2">
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/5">
+                <div
+                  className={`h-full rounded-full ${busy ? "w-1/3 animate-pulse bg-gradient-to-r from-primary to-accent" : "bg-gradient-to-r from-cyan-glow to-primary"}`}
+                  style={busy ? undefined : { width: `${Math.round(progress * 100)}%`, transition: "width 120ms linear" }}
+                />
+              </div>
+              <div className="mt-1 flex items-center justify-between font-mono text-[9.5px] text-muted-foreground">
+                <span>{busy ? (phase === "watermarking" ? "applying watermark" : "rendering audio") : "playing"}</span>
+                <span>{busy ? "…" : `${Math.round(progress * 100)}%`}</span>
+              </div>
+            </div>
+          )}
+
           {!consent.granted && (
             <div className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-amber-400/10 px-2.5 py-1.5 text-[10.5px] text-amber-300 ring-1 ring-amber-400/30">
               <ShieldAlert className="h-3 w-3" /> Cloning is locked. Grant consent in the Consent &amp; safety panel above.
@@ -613,6 +685,12 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
               </div>
             </div>
           )}
+
+          {/* Side-by-side version diff + one-click restore */}
+          {hist.versions.length > 1 && (
+            <VersionCompare versions={hist.versions} cursor={hist.cursor} onRestore={restoreVersion} />
+          )}
+
 
 
 
