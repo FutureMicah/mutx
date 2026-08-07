@@ -133,7 +133,21 @@ export function LatencyMonitor({ intervalMs = 1000, target = TARGET_MS }: { inte
   };
 
   return (
-    <div className="rounded-2xl bg-white/[0.02] p-4 ring-1 ring-white/5">
+    <div className="relative rounded-2xl bg-white/[0.02] p-4 ring-1 ring-white/5">
+      {/* Breach notification popup */}
+      {alert && (
+        <div role="alert" className="absolute inset-x-3 top-3 z-20 flex items-start gap-2 rounded-xl bg-destructive/15 px-3 py-2 ring-1 ring-destructive/40 backdrop-blur">
+          <AlertTriangle className="mt-[2px] h-4 w-4 shrink-0 text-destructive" />
+          <div className="min-w-0 flex-1 text-[11px]">
+            <div className="font-semibold text-destructive">Latency breach · {alert.rtt}ms</div>
+            <div className="text-muted-foreground">
+              {new Date(alert.at).toLocaleTimeString()} — {alert.rtt - threshold}ms over your {threshold}ms threshold.
+            </div>
+          </div>
+          <button onClick={() => setAlert(null)} aria-label="Dismiss alert" className="rounded-full bg-white/10 p-1 hover:bg-white/20"><X className="h-3 w-3" /></button>
+        </div>
+      )}
+
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[10px] uppercase tracking-widest text-muted-foreground">
         <span className="flex items-center gap-1.5">
           <Activity className="h-3 w-3" /> Live E2E · {current ?? "—"}ms
@@ -145,6 +159,21 @@ export function LatencyMonitor({ intervalMs = 1000, target = TARGET_MS }: { inte
           <button onClick={() => setRunning((r) => !r)} className="rounded-full bg-white/10 px-2 py-[1px] text-foreground hover:bg-white/20">{running ? "pause" : "resume"}</button>
         </span>
       </div>
+
+      {/* Breach notification controls */}
+      <div className="mb-2 flex flex-wrap items-center gap-1.5 text-[10px]">
+        <span className="uppercase tracking-widest text-muted-foreground">Alerts</span>
+        <button onClick={() => setAlertsOn((v) => !v)}
+          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium ring-1 ${alertsOn ? "bg-cyan-glow/15 text-cyan-glow ring-cyan-glow/30" : "bg-white/[0.05] text-muted-foreground ring-white/10"}`}>
+          {alertsOn ? <Bell className="h-3 w-3" /> : <BellOff className="h-3 w-3" />} popup {alertsOn ? "on" : "off"}
+        </button>
+        <button onClick={() => { setSoundOn((v) => !v); if (!soundOn) beep(); }} disabled={!alertsOn}
+          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium ring-1 disabled:opacity-40 ${soundOn ? "bg-cyan-glow/15 text-cyan-glow ring-cyan-glow/30" : "bg-white/[0.05] text-muted-foreground ring-white/10"}`}>
+          {soundOn ? <Volume2 className="h-3 w-3" /> : <VolumeX className="h-3 w-3" />} sound {soundOn ? "on" : "off"}
+        </button>
+        <span className="text-muted-foreground">re-alerts at most every {ALERT_COOLDOWN_MS / 1000}s</span>
+      </div>
+
 
       {/* Configurable threshold */}
       <div className="mb-2 flex flex-wrap items-center gap-2 text-[10px] text-muted-foreground">
