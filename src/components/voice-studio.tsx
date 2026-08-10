@@ -688,7 +688,15 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
 
           {/* Side-by-side version diff + one-click restore */}
           {hist.versions.length > 1 && (
-            <VersionCompare versions={hist.versions} cursor={hist.cursor} onRestore={restoreVersion} />
+            <VersionCompare
+              versions={hist.versions}
+              cursor={hist.cursor}
+              onRestore={restoreVersion}
+              onUndoRestore={undo}
+              onRedoRestore={redo}
+              canUndo={hist.cursor > 0}
+              canRedo={hist.cursor < hist.versions.length - 1}
+            />
           )}
 
 
