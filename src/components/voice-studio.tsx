@@ -569,29 +569,6 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
           {/* Extended STT settings */}
           <div className="mb-3 grid grid-cols-2 gap-2 text-[10px] uppercase tracking-widest text-muted-foreground">
             <label className="block">
-              <div className="mb-1">Engine</div>
-              <select value={engine} onChange={(e) => { setEngine(e.target.value as typeof engine); setActiveProfileId(null); }} className="w-full rounded-lg bg-background/60 px-2 py-1.5 text-xs normal-case text-foreground ring-1 ring-white/10 focus:ring-cyan-glow">
-                <option value="eleven" className="bg-background">ElevenLabs · accents & knobs</option>
-                <option value="fish" className="bg-background">Fish Audio · emotion tags</option>
-              </select>
-            </label>
-            {engine === "fish" ? (
-              <>
-                <label className="block">
-                  <div className="mb-1">Fish model</div>
-                  <select value={fishModel} onChange={(e) => setFishModel(e.target.value as typeof fishModel)} className="w-full rounded-lg bg-background/60 px-2 py-1.5 text-xs normal-case text-foreground ring-1 ring-white/10 focus:ring-cyan-glow">
-                    <option value="s2-pro" className="bg-background">s2-pro · most expressive</option>
-                    <option value="s1" className="bg-background">s1 · faster</option>
-                  </select>
-                </label>
-                <label className="block sm:col-span-2">
-                  <div className="mb-1">Fish voice reference id (optional)</div>
-                  <input value={fishRefId} onChange={(e) => setFishRefId(e.target.value)} placeholder="e.g. 7f92f8afb8ec43bf81429cc1c9199cb1" className="w-full rounded-lg bg-background/60 px-2 py-1.5 font-mono text-xs normal-case text-foreground ring-1 ring-white/10 focus:ring-cyan-glow" />
-                  <div className="mt-1 text-[10px] normal-case text-muted-foreground">Add tags inline: [excited] [laughing] [whispering] [sad] [shouting].</div>
-                </label>
-              </>
-            ) : (
-            <label className="block">
               <div className="mb-1">Model</div>
               <select value={sttModel} onChange={(e) => setSttModel(e.target.value as SttModel)} className="w-full rounded-lg bg-background/60 px-2 py-1.5 text-xs normal-case text-foreground ring-1 ring-white/10 focus:ring-cyan-glow">
                 <option value="nova-3" className="bg-background">Nova-3 · latest</option>
