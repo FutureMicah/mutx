@@ -11,6 +11,7 @@ import { ConsentPanel } from "@/components/consent-panel";
 import { VoiceLibrary } from "@/components/voice-library";
 import { UsageMeter } from "@/components/usage-meter";
 import { AuditViewer } from "@/components/audit-viewer";
+import { LiveBridge } from "@/components/live-bridge";
 
 
 
@@ -356,6 +357,9 @@ function Dashboard() {
           </div>
         </div>
 
+        <div className="lg:col-span-3">
+          <LiveBridge />
+        </div>
         <div className="lg:col-span-3">
           <ConsentPanel />
         </div>
