@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { Sparkles, Loader2, Play, Square, Mic, FileText, Wand2, AlertTriangle, Save, RotateCcw, Download, ShieldAlert, Lock, Undo2, Redo2, KeyRound, History } from "lucide-react";
-import { synthesizeVoice, transcribeAudio, ACCENT_VOICES, VOICE_PROFILES, STT_LANGUAGES, type VoiceProfile } from "@/lib/api/voice.functions";
+import { synthesizeVoice, synthesizeFish, transcribeAudio, ACCENT_VOICES, VOICE_PROFILES, STT_LANGUAGES, type VoiceProfile } from "@/lib/api/voice.functions";
 import { createRecorder, bufToB64 } from "@/lib/recording";
 import { loadConsent, appendAudit, shortHash, watermarkAudio } from "@/lib/consent";
 import { toSRT, toVTT, toJSON, downloadText } from "@/lib/transcript-export";
@@ -74,6 +74,7 @@ function confidenceClass(c: number): string {
 
 export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
   const synth = useServerFn(synthesizeVoice);
+  const fishSynth = useServerFn(synthesizeFish);
   const stt = useServerFn(transcribeAudio);
 
   const [text, setText] = useState("Welcome to Mutex. This is my cloned voice — crisp, expressive, real.");
@@ -88,6 +89,10 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
   const [seed, setSeed] = useState(() => Math.floor(Math.random() * 1_000_000));
 
   const [modelId, setModelId] = useState<"eleven_multilingual_v2" | "eleven_turbo_v2_5">("eleven_multilingual_v2");
+  // Engine choice: ElevenLabs or Fish Audio (s2-pro understands inline [excited] style tags).
+  const [engine, setEngine] = useState<"eleven" | "fish">("eleven");
+  const [fishModel, setFishModel] = useState<"s2-pro" | "s1">("s2-pro");
+  const [fishRefId, setFishRefId] = useState("");
   const [activeProfileId, setActiveProfileId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -217,14 +222,16 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
       // When the tone is locked, identical settings + seed reuse the exact same
       // rendered audio, so the delivery cannot drift between plays.
       const cacheKey = lockTone
-        ? JSON.stringify([text, activeVoiceName, accent, stability, similarity, style, speakerBoost, speed, modelId, seed, consent.watermark])
+        ? JSON.stringify([engine, fishModel, fishRefId, text, activeVoiceName, accent, stability, similarity, style, speakerBoost, speed, modelId, seed, consent.watermark])
         : null;
       let src = cacheKey && renderCacheRef.current?.key === cacheKey ? renderCacheRef.current.src : null;
 
       if (src) {
         setPhase("playing");
       } else {
-        const { audioBase64, mime } = await synth({ data: { text, voiceName: activeVoiceName, accent, stability, similarity, style, speakerBoost, speed, modelId, ...(lockTone ? { seed } : {}) } });
+        const { audioBase64, mime } = engine === "fish"
+          ? await fishSynth({ data: { text, model: fishModel, format: "mp3" as const, ...(fishRefId.trim() ? { referenceId: fishRefId.trim() } : {}), ...(lockTone ? { seed } : {}) } })
+          : await synth({ data: { text, voiceName: activeVoiceName, accent, stability, similarity, style, speakerBoost, speed, modelId, ...(lockTone ? { seed } : {}) } });
         src = `data:${mime};base64,${audioBase64}`;
         if (consent.watermark) {
           setPhase("watermarking");
@@ -240,7 +247,7 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
         }
         appendAudit({
           kind: "tts", voice: activeVoiceName, accent: accent !== "default" ? accent : undefined,
-          modelId, chars: text.length, watermark: consent.watermark, hash: shortHash(text),
+          modelId: engine === "fish" ? fishModel : modelId, chars: text.length, watermark: consent.watermark, hash: shortHash(text),
         });
       }
 
@@ -433,12 +440,36 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
               </select>
             </label>
             <label className="block">
+              <div className="mb-1">Engine</div>
+              <select value={engine} onChange={(e) => { setEngine(e.target.value as typeof engine); setActiveProfileId(null); }} className="w-full rounded-lg bg-background/60 px-2 py-1.5 text-xs normal-case text-foreground ring-1 ring-white/10 focus:ring-cyan-glow">
+                <option value="eleven" className="bg-background">ElevenLabs · accents & knobs</option>
+                <option value="fish" className="bg-background">Fish Audio · emotion tags</option>
+              </select>
+            </label>
+            {engine === "fish" ? (
+              <>
+                <label className="block">
+                  <div className="mb-1">Fish model</div>
+                  <select value={fishModel} onChange={(e) => setFishModel(e.target.value as typeof fishModel)} className="w-full rounded-lg bg-background/60 px-2 py-1.5 text-xs normal-case text-foreground ring-1 ring-white/10 focus:ring-cyan-glow">
+                    <option value="s2-pro" className="bg-background">s2-pro · most expressive</option>
+                    <option value="s1" className="bg-background">s1 · faster</option>
+                  </select>
+                </label>
+                <label className="block sm:col-span-2">
+                  <div className="mb-1">Fish voice reference id (optional)</div>
+                  <input value={fishRefId} onChange={(e) => setFishRefId(e.target.value)} placeholder="e.g. 7f92f8afb8ec43bf81429cc1c9199cb1" className="w-full rounded-lg bg-background/60 px-2 py-1.5 font-mono text-xs normal-case text-foreground ring-1 ring-white/10 focus:ring-cyan-glow" />
+                  <div className="mt-1 text-[10px] normal-case text-muted-foreground">Add tags inline: [excited] [laughing] [whispering] [sad] [shouting].</div>
+                </label>
+              </>
+            ) : (
+            <label className="block">
               <div className="mb-1">Model</div>
               <select value={modelId} onChange={(e) => { setModelId(e.target.value as typeof modelId); setActiveProfileId(null); }} className="w-full rounded-lg bg-background/60 px-2 py-1.5 text-xs normal-case text-foreground ring-1 ring-white/10 focus:ring-cyan-glow">
                 <option value="eleven_multilingual_v2" className="bg-background">Multilingual v2 · most human</option>
                 <option value="eleven_turbo_v2_5" className="bg-background">Turbo v2.5 · low latency</option>
               </select>
             </label>
+            )}
           </div>
           <div className="mt-3 grid grid-cols-2 gap-3 text-[10px] uppercase tracking-widest text-muted-foreground sm:grid-cols-4">
             <Knob label="Stability" value={stability} onChange={(n) => { setStability(n); setActiveProfileId(null); }} />

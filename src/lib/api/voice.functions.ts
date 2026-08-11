@@ -313,3 +313,79 @@ export const transcribeAudio = createServerFn({ method: "POST" })
     };
   });
 
+
+// ── Fish Audio (s2-pro) ────────────────────────────────────────────────
+// Secret name as stored in the project.
+const FISH_KEY = () => process.env.FISHAUDIOAI_API || process.env.FISH_API_KEY;
+
+/** Emotion/marker tags Fish Audio's s2 models understand inline in the text. */
+export const FISH_TAGS = [
+  "excited", "laughing", "whispering", "shouting", "angry", "sad",
+  "happy", "surprised", "sighing", "breathing", "crying", "serious",
+] as const;
+
+export const synthesizeFish = createServerFn({ method: "POST" })
+  .inputValidator(
+    z.object({
+      text: z.string().min(1).max(4000),
+      referenceId: z.string().min(1).max(64).optional(),
+      model: z.enum(["s2-pro", "s1", "speech-1.6"]).optional(),
+      format: z.enum(["mp3", "wav", "opus"]).optional(),
+      seed: z.number().int().min(0).max(4294967295).optional(),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const key = FISH_KEY();
+    if (!key) throw new Error("Fish Audio API key missing");
+    const format = data.format ?? "mp3";
+    const res = await fetch("https://api.fish.audio/v1/tts", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${key}`,
+        "Content-Type": "application/json",
+        model: data.model ?? "s2-pro",
+      },
+      body: JSON.stringify({
+        text: data.text,
+        format,
+        ...(data.referenceId ? { reference_id: data.referenceId } : {}),
+        // Fixed seed keeps the tone identical between plays (locked tone).
+        ...(data.seed !== undefined ? { seed: data.seed } : {}),
+      }),
+    });
+    if (!res.ok) {
+      const err = await res.text();
+      throw new Error(`Fish Audio ${res.status}: ${err.slice(0, 300)}`);
+    }
+    const buf = await res.arrayBuffer();
+    return {
+      audioBase64: Buffer.from(buf).toString("base64"),
+      mime: format === "mp3" ? "audio/mpeg" : format === "wav" ? "audio/wav" : "audio/ogg",
+    };
+  });
+
+/** Provider health probe for the 24/7 status strip: is the key present and is the API answering? */
+export const providerHealth = createServerFn({ method: "POST" })
+  .inputValidator(z.object({ clientSentAt: z.number() }))
+  .handler(async ({ data }) => {
+    const started = Date.now();
+    const fishKey = FISH_KEY();
+    let fish: { ok: boolean; ms: number; status?: number; error?: string } = { ok: false, ms: 0, error: "no key" };
+    if (fishKey) {
+      try {
+        const r = await fetch("https://api.fish.audio/model?page_size=1", {
+          headers: { Authorization: `Bearer ${fishKey}` },
+        });
+        fish = { ok: r.ok, ms: Date.now() - started, status: r.status, ...(r.ok ? {} : { error: `HTTP ${r.status}` }) };
+      } catch (e) {
+        fish = { ok: false, ms: Date.now() - started, error: e instanceof Error ? e.message : "unreachable" };
+      }
+    }
+    return {
+      clientSentAt: data.clientSentAt,
+      serverAt: Date.now(),
+      fish,
+      elevenKey: Boolean(ELEVEN_KEY()),
+      deepgramKey: Boolean(DEEPGRAM_KEY()),
+    };
+  });
