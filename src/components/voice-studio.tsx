@@ -7,6 +7,9 @@ import { loadConsent, appendAudit, shortHash, watermarkAudio } from "@/lib/conse
 import { toSRT, toVTT, toJSON, downloadText } from "@/lib/transcript-export";
 import { ACCENT_EVENT } from "@/lib/voice-catalog";
 import { VersionCompare } from "@/components/version-compare";
+import { EMOTION_PRESETS, getEmotion, shapeEmotion, humanizeText } from "@/lib/emotion";
+import { isStreamActive, playThroughStream, onStreamChange, streamDeviceId } from "@/lib/stream-bus";
+
 
 
 
