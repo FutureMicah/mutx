@@ -332,12 +332,24 @@ export const synthesizeFish = createServerFn({ method: "POST" })
       model: z.enum(["s2-pro", "s1", "speech-1.6"]).optional(),
       format: z.enum(["mp3", "wav", "opus"]).optional(),
       seed: z.number().int().min(0).max(4294967295).optional(),
+      // Expressiveness controls — these are what make the read sound human.
+      emotionTag: z.string().max(64).optional(),
+      temperature: z.number().min(0.1).max(1.5).optional(),
+      topP: z.number().min(0.1).max(1).optional(),
+      speed: z.number().min(0.5).max(2).optional(),
+      volume: z.number().min(-20).max(20).optional(),
+      chunkLength: z.number().int().min(100).max(300).optional(),
+      normalize: z.boolean().optional(),
+      latency: z.enum(["normal", "balanced"]).optional(),
     }),
   )
   .handler(async ({ data }) => {
     const key = FISH_KEY();
     if (!key) throw new Error("Fish Audio API key missing");
     const format = data.format ?? "mp3";
+    // The performance tag is prefixed inline; Fish s2-pro reads it as direction.
+    const tag = data.emotionTag?.trim();
+    const text = tag ? `${tag} ${data.text}` : data.text;
     const res = await fetch("https://api.fish.audio/v1/tts", {
       method: "POST",
       headers: {
@@ -346,8 +358,16 @@ export const synthesizeFish = createServerFn({ method: "POST" })
         model: data.model ?? "s2-pro",
       },
       body: JSON.stringify({
-        text: data.text,
+        text,
         format,
+        // Longer chunks keep prosody continuous across sentences instead of
+        // resetting the emotion every few words.
+        chunk_length: data.chunkLength ?? 260,
+        normalize: data.normalize ?? true,
+        latency: data.latency ?? "normal",
+        temperature: data.temperature ?? 0.85,
+        top_p: data.topP ?? 0.8,
+        prosody: { speed: data.speed ?? 1, volume: data.volume ?? 0 },
         ...(data.referenceId ? { reference_id: data.referenceId } : {}),
         // Fixed seed keeps the tone identical between plays (locked tone).
         ...(data.seed !== undefined ? { seed: data.seed } : {}),
@@ -363,6 +383,7 @@ export const synthesizeFish = createServerFn({ method: "POST" })
       mime: format === "mp3" ? "audio/mpeg" : format === "wav" ? "audio/wav" : "audio/ogg",
     };
   });
+
 
 /** Provider health probe for the 24/7 status strip: is the key present and is the API answering? */
 export const providerHealth = createServerFn({ method: "POST" })
