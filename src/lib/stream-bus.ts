@@ -21,7 +21,7 @@ export const STREAM_EVENT = "mutex-stream-output";
 
 export function onStreamChange(cb: () => void) {
   listeners.add(cb);
-  return () => listeners.delete(cb);
+  return () => { listeners.delete(cb); };
 }
 
 export const OBS_HINTS = [
