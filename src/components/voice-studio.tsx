@@ -270,7 +270,10 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
         });
       }
 
-      const a = new Audio(src);
+      // With live stream output on, the clone is routed into the virtual device
+      // (OBS / Discord / WhatsApp) instead of just the local speakers.
+      const a = (streamOut && isStreamActive() ? playThroughStream(src) : null) ?? new Audio(src);
+
       audioRef.current?.pause(); audioRef.current = a;
       a.ontimeupdate = () => { if (a.duration) setProgress(a.currentTime / a.duration); };
       a.onended = () => { setPlaying(false); setPhase("idle"); setProgress(1); };
