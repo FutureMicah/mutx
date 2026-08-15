@@ -490,7 +490,36 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
                   <input value={fishRefId} onChange={(e) => setFishRefId(e.target.value)} placeholder="e.g. 7f92f8afb8ec43bf81429cc1c9199cb1" className="w-full rounded-lg bg-background/60 px-2 py-1.5 font-mono text-xs normal-case text-foreground ring-1 ring-white/10 focus:ring-cyan-glow" />
                   <div className="mt-1 text-[10px] normal-case text-muted-foreground">Add tags inline: [excited] [laughing] [whispering] [sad] [shouting].</div>
                 </label>
+                <div className="sm:col-span-3">
+                  <div className="mb-1.5">Feeling</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {EMOTION_PRESETS.map((p) => (
+                      <button key={p.id} type="button" onClick={() => setEmotion(p.id)} title={p.hint}
+                        className={`rounded-full px-2.5 py-1 text-[11px] normal-case transition ${emotion === p.id ? "bg-gradient-to-r from-primary to-accent text-background font-semibold" : "bg-white/[0.06] text-muted-foreground hover:bg-white/[0.12]"}`}>
+                        {p.label}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-center gap-3 text-[10px] normal-case text-muted-foreground">
+                    <label className="flex min-w-[190px] flex-1 items-center gap-2">
+                      <span className="uppercase tracking-widest">Intensity</span>
+                      <input type="range" min={0} max={1.5} step={0.05} value={intensity} onChange={(e) => setIntensity(Number(e.target.value))} className="flex-1 accent-cyan-glow" />
+                      <span className="w-8 tabular-nums text-foreground">{Math.round(intensity * 100)}%</span>
+                    </label>
+                    <label className="flex items-center gap-1.5">
+                      <input type="checkbox" checked={humanize} onChange={(e) => setHumanize(e.target.checked)} className="accent-cyan-glow" /> Humanize phrasing
+                    </label>
+                    <label className={`flex items-center gap-1.5 ${streamReady ? "" : "opacity-50"}`} title={streamReady ? "Play into your OBS virtual device" : "Enable live stream output in the Live pipeline panel"}>
+                      <input type="checkbox" disabled={!streamReady} checked={streamOut} onChange={(e) => setStreamOut(e.target.checked)} className="accent-cyan-glow" /> Send to live stream
+                    </label>
+                  </div>
+                  <div className="mt-1 text-[10px] normal-case text-muted-foreground">
+                    {getEmotion(emotion).hint} · inline tags still work: [excited] [laughing] [whispering].
+                    {streamOut && streamReady ? ` Routing to device ${streamDeviceId().slice(0, 6)}…` : ""}
+                  </div>
+                </div>
               </>
+
             ) : (
             <label className="block">
               <div className="mb-1">Model</div>
