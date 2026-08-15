@@ -101,6 +101,14 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
   const [intensity, setIntensity] = useState(1);
   const [humanize, setHumanize] = useState(true);
   const [streamOut, setStreamOut] = useState(false);
+  const [streamReady, setStreamReady] = useState(false);
+  // Follow the Live pipeline panel: if the stream bus goes away, stop claiming it.
+  useEffect(() => {
+    const sync = () => { setStreamReady(isStreamActive()); if (!isStreamActive()) setStreamOut(false); };
+    sync();
+    return onStreamChange(sync);
+  }, []);
+
 
   const [activeProfileId, setActiveProfileId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
