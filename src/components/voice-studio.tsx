@@ -93,6 +93,12 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
   const [engine, setEngine] = useState<"eleven" | "fish">("eleven");
   const [fishModel, setFishModel] = useState<"s2-pro" | "s1">("s2-pro");
   const [fishRefId, setFishRefId] = useState("");
+  // Emotion / feeling controls (Fish Audio)
+  const [emotion, setEmotion] = useState("natural");
+  const [intensity, setIntensity] = useState(1);
+  const [humanize, setHumanize] = useState(true);
+  const [streamOut, setStreamOut] = useState(false);
+
   const [activeProfileId, setActiveProfileId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
