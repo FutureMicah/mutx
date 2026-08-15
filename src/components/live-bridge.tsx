@@ -542,6 +542,57 @@ export function LiveBridge() {
         </div>
       </div>
 
+      {/* ── Live stream output mode (OBS-compatible virtual device) */}
+      <div className="mt-4 rounded-2xl bg-white/[0.02] p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-xs font-semibold"><Tv className="h-4 w-4 text-cyan-glow" /> Live stream output mode</div>
+          <span className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-[11px] ${streamOn ? "bg-cyan-glow/10 text-cyan-glow" : "bg-white/[0.04] text-muted-foreground"}`}>
+            <span className={`h-2 w-2 rounded-full ${streamOn ? "bg-cyan-glow animate-pulse" : "bg-muted-foreground"}`} />
+            {streamOn ? "On air — cloned audio is going to your stream" : "Off — cloned audio plays locally only"}
+          </span>
+        </div>
+        <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-3">
+          <label className="block text-[10px] uppercase tracking-wider text-muted-foreground md:col-span-2">
+            Stream device (OBS / virtual cable)
+            <select value={streamDevice} onChange={(e) => setStreamDevice(e.target.value)} className="mt-1 w-full rounded-lg bg-background/60 px-2 py-2 text-xs normal-case tracking-normal text-foreground ring-1 ring-white/10 focus:ring-cyan-glow">
+              {outputs.length === 0 && <option value="">No selectable outputs</option>}
+              {outputs.map((d) => <option key={d.deviceId} value={d.deviceId} className="bg-background">{d.label || "Output"}{isVirtual(d.label) ? " ✓ stream-ready" : ""}</option>)}
+            </select>
+          </label>
+          <label className="flex items-end gap-2 text-[11px] text-muted-foreground">
+            <input type="checkbox" checked={monitor} onChange={(e) => { setMonitor(e.target.checked); setStreamMonitor(e.target.checked); }} className="accent-cyan-glow" />
+            Monitor in my headphones too
+          </label>
+        </div>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button
+            onClick={async () => {
+              if (streamOn) { await disableStreamOutput(); setStreamOn(false); push("Live stream output off"); return; }
+              const warn = await enableStreamOutput(streamDevice, monitor);
+              setStreamOn(isStreamActive());
+              setStreamNote(warn);
+              push(warn ? `Stream output: ${warn}` : `Live stream output → ${outputs.find((d) => d.deviceId === streamDevice)?.label || "selected device"}`);
+            }}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold ${streamOn ? "bg-destructive text-background" : "bg-gradient-to-r from-primary to-accent text-background"}`}
+          >
+            <Tv className="h-3.5 w-3.5" /> {streamOn ? "Stop stream output" : "Start stream output"}
+          </button>
+          <button onClick={testStreamPlayback} disabled={streamTest !== "idle"} className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-3 py-2 text-xs hover:bg-white/20 disabled:opacity-50">
+            <Volume2 className="h-3.5 w-3.5" />
+            {streamTest === "synth" ? "Rendering test voice…" : streamTest === "play" ? "Playing on stream…" : "Test playback"}
+          </button>
+        </div>
+        <div className="mt-3 h-2 overflow-hidden rounded-full bg-white/[0.06]">
+          <div className="h-full rounded-full bg-gradient-to-r from-primary to-accent transition-[width] duration-75" style={{ width: `${Math.round(streamLevel * 100)}%` }} />
+        </div>
+        <div className="mt-1 text-[10px] text-muted-foreground">
+          Stream bus level {Math.round(streamLevel * 100)}% · in OBS add “Audio Input Capture” and pick this same device. Voice Studio has a “Send to live stream” toggle that plays every clone through here.
+        </div>
+        {streamNote && <p className="mt-2 text-[10px] text-amber-400">{streamNote}</p>}
+      </div>
+
+
+
       {/* Routing recipes */}
       <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-3">
         {[
