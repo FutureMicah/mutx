@@ -230,8 +230,10 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
     try {
       // When the tone is locked, identical settings + seed reuse the exact same
       // rendered audio, so the delivery cannot drift between plays.
+      const shaped = shapeEmotion(emotion, intensity);
+      const spoken = humanize ? humanizeText(text) : text;
       const cacheKey = lockTone
-        ? JSON.stringify([engine, fishModel, fishRefId, text, activeVoiceName, accent, stability, similarity, style, speakerBoost, speed, modelId, seed, consent.watermark])
+        ? JSON.stringify([engine, fishModel, fishRefId, spoken, activeVoiceName, accent, stability, similarity, style, speakerBoost, speed, modelId, seed, consent.watermark, emotion, intensity])
         : null;
       let src = cacheKey && renderCacheRef.current?.key === cacheKey ? renderCacheRef.current.src : null;
 
@@ -239,8 +241,16 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
         setPhase("playing");
       } else {
         const { audioBase64, mime } = engine === "fish"
-          ? await fishSynth({ data: { text, model: fishModel, format: "mp3" as const, ...(fishRefId.trim() ? { referenceId: fishRefId.trim() } : {}), ...(lockTone ? { seed } : {}) } })
-          : await synth({ data: { text, voiceName: activeVoiceName, accent, stability, similarity, style, speakerBoost, speed, modelId, ...(lockTone ? { seed } : {}) } });
+          ? await fishSynth({ data: {
+              text: spoken, model: fishModel, format: "mp3" as const,
+              ...(shaped.tag ? { emotionTag: shaped.tag } : {}),
+              temperature: shaped.temperature, topP: shaped.topP,
+              speed: Number((shaped.speed * speed).toFixed(3)), volume: shaped.volume,
+              ...(fishRefId.trim() ? { referenceId: fishRefId.trim() } : {}),
+              ...(lockTone ? { seed } : {}),
+            } })
+          : await synth({ data: { text: spoken, voiceName: activeVoiceName, accent, stability, similarity, style, speakerBoost, speed, modelId, ...(lockTone ? { seed } : {}) } });
+
         src = `data:${mime};base64,${audioBase64}`;
         if (consent.watermark) {
           setPhase("watermarking");
