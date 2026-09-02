@@ -20,6 +20,10 @@ export const Route = createFileRoute("/dashboard")({
     meta: [
       { title: "Dashboard — Mutex" },
       { name: "description", content: "Manage voices, subscription, hotkeys, and live latency." },
+      { property: "og:title", content: "Dashboard — Mutex" },
+      { property: "og:description", content: "Manage voices, subscription, hotkeys, and live latency." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: Dashboard,

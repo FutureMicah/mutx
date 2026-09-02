@@ -8,6 +8,10 @@ export const Route = createFileRoute("/auth")({
     meta: [
       { title: "Sign in — Mutex" },
       { name: "description", content: "Create your Mutex account or sign in to manage cloned voices." },
+      { property: "og:title", content: "Sign in — Mutex" },
+      { property: "og:description", content: "Create your Mutex account or sign in to manage cloned voices." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: AuthPage,

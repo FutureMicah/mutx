@@ -2,9 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import {
   Activity, Cable, CheckCircle2, Gauge, Headphones, Link2, Link2Off,
-  Mic, Radio, RefreshCw, Volume2, XCircle, Zap,
+  Mic, Radio, RefreshCw, Tv, Volume2, XCircle, Zap,
 } from "lucide-react";
-import { providerHealth } from "@/lib/api/voice.functions";
+import { providerHealth, synthesizeFish } from "@/lib/api/voice.functions";
+import {
+  attachStreamMeter, disableStreamOutput, enableStreamOutput, isStreamActive, playThroughStream, setStreamMonitor,
+} from "@/lib/stream-bus";
+
 
 const BRIDGE_URL_KEY = "mutex_bridge_url_v1";
 const BRIDGE_TOKEN_KEY = "mutex_bridge_token_v1";
@@ -27,6 +31,7 @@ function pct(list: number[], p: number) {
 
 export function LiveBridge() {
   const health = useServerFn(providerHealth);
+  const synth = useServerFn(synthesizeFish);
 
   // ── bridge state
   const [url, setUrl] = useState(DEFAULT_URL);
@@ -63,6 +68,15 @@ export function LiveBridge() {
   const [cal, setCal] = useState<Cal | null>(null);
   const [calibrating, setCalibrating] = useState(false);
   const [calProgress, setCalProgress] = useState(0);
+
+  // ── live stream output mode
+  const [streamOn, setStreamOn] = useState(false);
+  const [streamDevice, setStreamDevice] = useState("");
+  const [monitor, setMonitor] = useState(false);
+  const [streamNote, setStreamNote] = useState<string | null>(null);
+  const [streamLevel, setStreamLevel] = useState(0);
+  const [streamTest, setStreamTest] = useState<"idle" | "synth" | "play">("idle");
+
 
   const ctxRef = useRef<AudioContext | null>(null);
   const gainRef = useRef<GainNode | null>(null);
@@ -235,6 +249,18 @@ export function LiveBridge() {
 
   const virtualOut = useMemo(() => outputs.find((d) => isVirtual(d.label)), [outputs]);
 
+  // Default the stream output device to the first virtual output.
+  useEffect(() => {
+    setStreamDevice((v) => v || virtualOut?.deviceId || outputs[0]?.deviceId || "");
+  }, [virtualOut, outputs]);
+
+  // Live stream bus level meter.
+  useEffect(() => {
+    if (!streamOn) return;
+    const stop = attachStreamMeter(setStreamLevel);
+    return () => { stop(); setStreamLevel(0); };
+  }, [streamOn]);
+
   // ───────────────────────── mic → virtual output routing with push-to-talk gate
   const stopRoute = useCallback(() => {
     cancelAnimationFrame(rafRef.current);
@@ -363,6 +389,64 @@ export function LiveBridge() {
       push("Output test tone sent");
     } finally {
       setTesting(false);
+    }
+  };
+
+  // ───────────────────────── live stream test: synthesized voice into the stream bus
+  const testStreamPlayback = async () => {
+    if (!streamOn) {
+      push("Start stream output first, then run the test");
+      return;
+    }
+    setStreamTest("synth");
+    try {
+      let audioBase64: string | undefined;
+      let mime = "audio/mpeg";
+      try {
+        const r = await synth({
+          data: {
+            text: "Mutex live stream check — one, two.",
+            model: "s2-pro",
+            format: "mp3",
+            emotionTag: "excited",
+          },
+        });
+        audioBase64 = r.audioBase64;
+        mime = r.mime;
+      } catch (e) {
+        push(`Fish Audio test failed: ${e instanceof Error ? e.message : "unknown"}`);
+      }
+      setStreamTest("play");
+      const src = audioBase64 ? `data:${mime};base64,${audioBase64}` : undefined;
+      if (src) {
+        const el = playThroughStream(src);
+        if (el) {
+          el.play().catch(() => {});
+          el.addEventListener("ended", () => setStreamTest("idle"));
+          el.addEventListener("error", () => setStreamTest("idle"));
+        } else {
+          setStreamTest("idle");
+        }
+      } else {
+        // Fallback test tone if the key is unavailable.
+        const Ctx: typeof AudioContext = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        const ctx = new Ctx();
+        const dest = ctx.createMediaStreamDestination();
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.frequency.value = 880;
+        g.gain.value = 0.0001;
+        osc.connect(g); g.connect(dest);
+        osc.start();
+        g.gain.exponentialRampToValueAtTime(0.2, ctx.currentTime + 0.05);
+        g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 1.2);
+        const el = playThroughStream(URL.createObjectURL(dest.stream as unknown as Blob));
+        if (el) el.play().catch(() => {});
+        setTimeout(() => { osc.stop(); ctx.close(); setStreamTest("idle"); }, 1300);
+      }
+    } catch (e) {
+      setStreamTest("idle");
+      push(`Stream test error: ${e instanceof Error ? e.message : "unknown"}`);
     }
   };
 
