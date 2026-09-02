@@ -11,6 +11,8 @@ export const Route = createFileRoute("/")({
       { name: "description", content: "Real-time AI voice cloning for calls. Multilingual, secure, sub-200ms latency." },
       { property: "og:title", content: "Mutex — Your voice, redefined" },
       { property: "og:description", content: "Real-time AI voice cloning for calls. Multilingual, secure, sub-200ms latency." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: Index,
