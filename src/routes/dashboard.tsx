@@ -255,6 +255,7 @@ function Dashboard() {
         </Link>
         <div className="flex items-center gap-2 text-sm">
           <span className="hidden text-muted-foreground md:block">{user.email}</span>
+          <Link to="/guide" className="rounded-full glass px-4 py-2 hover:bg-white/10">Guide</Link>
           <button
             onClick={() => { if (!keepAliveSupported) { flash("Keep-alive not supported in this browser"); return; } setKeepAliveOn((v) => !v); flash(`Keep-alive ${!keepAliveOn ? "on" : "off"}`); }}
             className={`flex items-center gap-2 rounded-full px-4 py-2 transition ${keepAliveOn ? "bg-gradient-to-r from-primary to-accent text-background" : "glass hover:bg-white/10"}`}
