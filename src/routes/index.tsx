@@ -61,6 +61,7 @@ function Index() {
           <a href="#features" className="hover:text-foreground transition">Features</a>
           <a href="#android" className="hover:text-foreground transition">Android</a>
           <a href="#security" className="hover:text-foreground transition">Security</a>
+          <Link to="/guide" className="hover:text-foreground transition">Guide</Link>
           <Link to="/dashboard" className="hover:text-foreground transition">Dashboard</Link>
         </nav>
         <Link to="/auth" className="rounded-full glass px-5 py-2 text-sm font-medium hover:bg-white/10 transition">
