@@ -17,7 +17,7 @@ export const Route = createFileRoute("/guide")({
       { name: "twitter:card", content: "summary" },
     ],
   }),
-  component: GuidePage;
+  component: GuidePage,
 });
 
 type Section = {
