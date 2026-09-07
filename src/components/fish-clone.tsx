@@ -21,41 +21,50 @@ export function FishClone({ onCloned, activeId }: { onCloned: (id: string) => vo
   const [error, setError] = useState<string | null>(null);
   const [voices, setVoices] = useState<FishVoice[]>([]);
 
-  const stopRef = useRef<(() => Promise<{ blob: Blob; mime: string }>) | null>(null);
+  const recRef = useRef<MediaRecorder | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<number | null>(null);
 
   useEffect(() => () => { if (timerRef.current) window.clearInterval(timerRef.current); }, []);
 
   const toClip = async (blob: Blob, mime: string, seconds: number) => {
     const buf = await blob.arrayBuffer();
-    let bin = "";
-    const bytes = new Uint8Array(buf);
-    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-    setClip({ base64: btoa(bin), mime, seconds, url: URL.createObjectURL(blob) });
+    setClip({ base64: bufToB64(buf), mime, seconds, url: URL.createObjectURL(blob) });
   };
 
   const start = async () => {
     setError(null);
     try {
-      const rec = await createRecorder();
-      stopRef.current = rec.stop;
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      streamRef.current = stream;
+      const { rec, mime } = createRecorder(stream);
+      chunksRef.current = [];
+      rec.ondataavailable = (e) => { if (e.data.size > 0) chunksRef.current.push(e.data); };
+      rec.onstop = () => {
+        const blob = new Blob(chunksRef.current, { type: mime });
+        void toClip(blob, mime, elapsedRef.current);
+        streamRef.current?.getTracks().forEach((t) => t.stop());
+        streamRef.current = null;
+      };
+      rec.start();
+      recRef.current = rec;
       setRecording(true);
       setElapsed(0);
-      timerRef.current = window.setInterval(() => setElapsed((s) => s + 1), 1000);
+      elapsedRef.current = 0;
+      timerRef.current = window.setInterval(() => { elapsedRef.current += 1; setElapsed(elapsedRef.current); }, 1000);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Microphone unavailable");
     }
   };
 
-  const stop = async () => {
-    if (!stopRef.current) return;
+  const stop = () => {
     if (timerRef.current) window.clearInterval(timerRef.current);
-    const seconds = elapsed;
-    const { blob, mime } = await stopRef.current();
-    stopRef.current = null;
+    recRef.current?.stop();
+    recRef.current = null;
     setRecording(false);
-    await toClip(blob, mime, seconds);
   };
+
 
   const onFile = async (file: File) => {
     setError(null);
