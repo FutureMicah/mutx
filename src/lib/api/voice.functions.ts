@@ -410,3 +410,63 @@ export const providerHealth = createServerFn({ method: "POST" })
       deepgramKey: Boolean(DEEPGRAM_KEY()),
     };
   });
+
+/**
+ * Create a Fish Audio voice model from a reference recording.
+ * The returned model id is the `referenceId` used by synthesizeFish, so the
+ * cloned identity is reused for every render.
+ */
+export const cloneFishVoice = createServerFn({ method: "POST" })
+  .inputValidator(
+    z.object({
+      title: z.string().min(1).max(80),
+      description: z.string().max(300).optional(),
+      // Reference clip as base64 (30-60s of clean speech works best).
+      audioBase64: z.string().min(100),
+      mime: z.string().min(3).max(60),
+      // Optional matching transcript improves fidelity.
+      transcript: z.string().max(4000).optional(),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const key = FISH_KEY();
+    if (!key) throw new Error("Fish Audio API key missing");
+    const ext = data.mime.includes("wav") ? "wav" : data.mime.includes("mp4") || data.mime.includes("m4a") ? "m4a" : data.mime.includes("mpeg") ? "mp3" : "webm";
+    const bytes = Buffer.from(data.audioBase64, "base64");
+    const form = new FormData();
+    form.append("title", data.title);
+    form.append("type", "tts");
+    form.append("train_mode", "fast");
+    form.append("visibility", "private");
+    if (data.description) form.append("description", data.description);
+    if (data.transcript?.trim()) form.append("texts", data.transcript.trim());
+    form.append("voices", new Blob([new Uint8Array(bytes)], { type: data.mime }), `reference.${ext}`);
+    const res = await fetch("https://api.fish.audio/model", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}` },
+      body: form,
+    });
+    const raw = await res.text();
+    if (!res.ok) throw new Error(`Fish clone ${res.status}: ${raw.slice(0, 300)}`);
+    const json = JSON.parse(raw) as { _id?: string; id?: string; title?: string; state?: string };
+    const id = json._id ?? json.id;
+    if (!id) throw new Error("Fish clone returned no model id");
+    return { referenceId: id, title: json.title ?? data.title, state: json.state ?? "trained" };
+  });
+
+/** List the Fish voice models on this account so cloned identities are pickable. */
+export const listFishVoices = createServerFn({ method: "POST" })
+  .inputValidator(z.object({ pageSize: z.number().int().min(1).max(50).optional() }))
+  .handler(async ({ data }) => {
+    const key = FISH_KEY();
+    if (!key) throw new Error("Fish Audio API key missing");
+    const res = await fetch(`https://api.fish.audio/model?self=true&page_size=${data.pageSize ?? 20}`, {
+      headers: { Authorization: `Bearer ${key}` },
+    });
+    const raw = await res.text();
+    if (!res.ok) throw new Error(`Fish list ${res.status}: ${raw.slice(0, 200)}`);
+    const json = JSON.parse(raw) as { items?: Array<{ _id: string; title: string; state?: string; languages?: string[] }> };
+    return {
+      voices: (json.items ?? []).map((m) => ({ id: m._id, title: m.title, state: m.state ?? "trained", languages: m.languages ?? [] })),
+    };
+  });
