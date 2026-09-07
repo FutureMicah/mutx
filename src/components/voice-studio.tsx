@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { Sparkles, Loader2, Play, Square, Mic, FileText, Wand2, AlertTriangle, Save, RotateCcw, Download, ShieldAlert, Lock, Undo2, Redo2, KeyRound, History } from "lucide-react";
 import { synthesizeVoice, synthesizeFish, transcribeAudio, ACCENT_VOICES, VOICE_PROFILES, STT_LANGUAGES, type VoiceProfile } from "@/lib/api/voice.functions";
+import { FishClone } from "@/components/fish-clone";
 import { createRecorder, bufToB64 } from "@/lib/recording";
 import { loadConsent, appendAudit, shortHash, watermarkAudio } from "@/lib/consent";
 import { toSRT, toVTT, toJSON, downloadText } from "@/lib/transcript-export";
@@ -490,6 +491,7 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
                   <input value={fishRefId} onChange={(e) => setFishRefId(e.target.value)} placeholder="e.g. 7f92f8afb8ec43bf81429cc1c9199cb1" className="w-full rounded-lg bg-background/60 px-2 py-1.5 font-mono text-xs normal-case text-foreground ring-1 ring-white/10 focus:ring-cyan-glow" />
                   <div className="mt-1 text-[10px] normal-case text-muted-foreground">Add tags inline: [excited] [laughing] [whispering] [sad] [shouting].</div>
                 </label>
+                <FishClone activeId={fishRefId} onCloned={(id) => setFishRefId(id)} />
                 <div className="sm:col-span-3">
                   <div className="mb-1.5">Feeling</div>
                   <div className="flex flex-wrap gap-1.5">
