@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { Mic, Square, Upload, Loader2, Check, RefreshCw } from "lucide-react";
 import { cloneFishVoice, listFishVoices } from "@/lib/api/voice.functions";
-import { createRecorder } from "@/lib/recording";
+import { createRecorder, bufToB64 } from "@/lib/recording";
 
 type FishVoice = { id: string; title: string; state: string; languages: string[] };
 
