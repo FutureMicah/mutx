@@ -21,6 +21,7 @@ export function FishClone({ onCloned, activeId }: { onCloned: (id: string) => vo
   const [error, setError] = useState<string | null>(null);
   const [voices, setVoices] = useState<FishVoice[]>([]);
 
+  const elapsedRef = useRef(0);
   const recRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<Blob[]>([]);
@@ -117,7 +118,7 @@ export function FishClone({ onCloned, activeId }: { onCloned: (id: string) => vo
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {recording ? (
-          <button type="button" onClick={stop} className="inline-flex items-center gap-1.5 rounded-full bg-red-500/90 px-3 py-1.5 text-xs font-semibold text-white">
+          <button type="button" onClick={() => stop()} className="inline-flex items-center gap-1.5 rounded-full bg-red-500/90 px-3 py-1.5 text-xs font-semibold text-white">
             <Square className="h-3.5 w-3.5" /> Stop · {elapsed}s
           </button>
         ) : (
