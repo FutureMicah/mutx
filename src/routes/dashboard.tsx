@@ -1,6 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { Mic, MicOff, Volume2, Keyboard, Bitcoin, Check, Copy, Activity, Plus, LogOut, Play, Square, Zap } from "lucide-react";
+import { useServerFn } from "@tanstack/react-start";
+import { synthesizeVoice, synthesizeFish } from "@/lib/api/voice.functions";
+import { Mic, MicOff, Volume2, Keyboard, Bitcoin, Check, Copy, Activity, Plus, LogOut, Play, Square, Zap, Loader2 } from "lucide-react";
+
 import logoAsset from "@/assets/mutex-logo.jpeg.asset.json";
 import { useKeepAlive } from "@/hooks/use-keep-alive";
 import { RecordingHistory } from "@/components/recording-history";
