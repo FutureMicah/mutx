@@ -399,12 +399,16 @@ function Dashboard() {
                     ? <div className="flex items-center gap-1 text-[10px] text-cyan-glow"><span className="h-1.5 w-1.5 rounded-full bg-cyan-glow animate-pulse" /> Active</div>
                     : <span className="text-[10px] text-muted-foreground">Tap to select</span>}
                   <button
-                    onClick={() => speakingIdx === i ? stopSpeak() : speak(v.sample, i)}
-                    className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-1 text-[10px] font-medium hover:bg-white/20"
+                    onClick={() => { if (speakingIdx === i) stopSpeak(); else void speak(v.sample, i); }}
+                    disabled={loadingIdx !== null && loadingIdx !== i}
+                    className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-1 text-[10px] font-medium hover:bg-white/20 disabled:opacity-40"
                     aria-label={`Preview ${v.name}`}
                   >
-                    {speakingIdx === i ? <><Square className="h-3 w-3" /> Stop</> : <><Play className="h-3 w-3" /> Preview</>}
+                    {loadingIdx === i
+                      ? <><Loader2 className="h-3 w-3 animate-spin" /> Loading</>
+                      : speakingIdx === i ? <><Square className="h-3 w-3" /> Stop</> : <><Play className="h-3 w-3" /> Preview</>}
                   </button>
+
                 </div>
               </div>
             ))}
