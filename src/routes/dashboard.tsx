@@ -30,11 +30,12 @@ export const Route = createFileRoute("/dashboard")({
 });
 
 const VOICES = [
-  { name: "Aurora", lang: "English · US", langCode: "en-US", sample: "Hi, I'm Aurora. This is how I'll sound on your call.", tag: "Warm · Female", gender: "female", gradient: "from-primary to-accent" },
-  { name: "Kael", lang: "Yoruba · NG", langCode: "yo-NG", sample: "Báwo ni? Èmi ni Kael. Mo lè bá ọ sọrọ ní èdè Yorùbá.", tag: "Calm · Male", gender: "male", gradient: "from-accent to-amber-400" },
-  { name: "Sora", lang: "French · FR", langCode: "fr-FR", sample: "Bonjour, je suis Sora. Voici à quoi ressemble ma voix clonée.", tag: "Bright · Neutral", gender: "female", gradient: "from-cyan-glow to-primary" },
-  { name: "Nyx", lang: "Spanish · MX", langCode: "es-MX", sample: "Hola, soy Nyx. Así sonaré en tus llamadas.", tag: "Deep · Male", gender: "male", gradient: "from-magenta-glow to-destructive" },
+  { name: "Aurora", lang: "English · US", langCode: "en-US", accent: "american", seed: 101, sample: "Hi, I'm Aurora. This is how I'll sound on your call.", tag: "Warm · Female", gender: "female", gradient: "from-primary to-accent" },
+  { name: "Kael", lang: "Yoruba · NG", langCode: "yo-NG", accent: "nigerian", seed: 202, sample: "Báwo ni? Èmi ni Kael. Mo lè bá ọ sọrọ ní èdè Yorùbá.", tag: "Calm · Male", gender: "male", gradient: "from-accent to-amber-400" },
+  { name: "Sora", lang: "French · FR", langCode: "fr-FR", accent: "french", seed: 303, sample: "Bonjour, je suis Sora. Voici à quoi ressemble ma voix clonée.", tag: "Bright · Neutral", gender: "female", gradient: "from-cyan-glow to-primary" },
+  { name: "Nyx", lang: "Spanish · MX", langCode: "es-MX", accent: "mexican", seed: 404, sample: "Hola, soy Nyx. Así sonaré en tus llamadas.", tag: "Deep · Male", gender: "male", gradient: "from-magenta-glow to-destructive" },
 ];
+
 
 type Plan = { name: string; minutes: number; usd: number; btc: string; eth: string; usdt: string; tag?: string };
 const PLANS: Plan[] = [
