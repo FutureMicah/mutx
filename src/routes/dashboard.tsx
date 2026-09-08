@@ -62,7 +62,14 @@ function Dashboard() {
   const [speakingIdx, setSpeakingIdx] = useState<number | null>(null);
   const [micError, setMicError] = useState<string | null>(null);
   const [systemVoices, setSystemVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [loadingIdx, setLoadingIdx] = useState<number | null>(null);
+  const [engineNote, setEngineNote] = useState("Neural voices (ElevenLabs · Fish Audio)");
+  const audioElRef = useRef<HTMLAudioElement | null>(null);
+  const audioCacheRef = useRef<Map<string, string>>(new Map());
+  const evSynth = useServerFn(synthesizeVoice);
+  const fishSynth = useServerFn(synthesizeFish);
   const micStreamRef = useRef<MediaStream | null>(null);
+
   const audioCtxRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const [level, setLevel] = useState(0);
