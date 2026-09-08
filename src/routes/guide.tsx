@@ -154,7 +154,7 @@ function GuidePage() {
 
   return (
     <main className="min-h-screen w-full overflow-x-hidden">
-      <header className="mx-auto flex max-w-5xl items-center justify-between px-6 py-6">
+      <header className="relative z-30 mx-auto flex max-w-5xl items-center justify-between px-6 py-6">
         <Link to="/" className="flex items-center gap-2.5">
           <img src={logoAsset.url} alt="Mutex logo" className="h-10 w-10 rounded-xl object-cover mix-blend-screen" />
           <span className="font-display text-xl font-semibold tracking-tight">Mutex</span>

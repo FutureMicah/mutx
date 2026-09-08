@@ -1,6 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { Mic, MicOff, Volume2, Keyboard, Bitcoin, Check, Copy, Activity, Plus, LogOut, Play, Square, Zap } from "lucide-react";
+import { useServerFn } from "@tanstack/react-start";
+import { synthesizeVoice, synthesizeFish } from "@/lib/api/voice.functions";
+import { Mic, MicOff, Volume2, Keyboard, Bitcoin, Check, Copy, Activity, Plus, LogOut, Play, Square, Zap, Loader2 } from "lucide-react";
+
 import logoAsset from "@/assets/mutex-logo.jpeg.asset.json";
 import { useKeepAlive } from "@/hooks/use-keep-alive";
 import { RecordingHistory } from "@/components/recording-history";
@@ -30,11 +33,12 @@ export const Route = createFileRoute("/dashboard")({
 });
 
 const VOICES = [
-  { name: "Aurora", lang: "English · US", langCode: "en-US", sample: "Hi, I'm Aurora. This is how I'll sound on your call.", tag: "Warm · Female", gender: "female", gradient: "from-primary to-accent" },
-  { name: "Kael", lang: "Yoruba · NG", langCode: "yo-NG", sample: "Báwo ni? Èmi ni Kael. Mo lè bá ọ sọrọ ní èdè Yorùbá.", tag: "Calm · Male", gender: "male", gradient: "from-accent to-amber-400" },
-  { name: "Sora", lang: "French · FR", langCode: "fr-FR", sample: "Bonjour, je suis Sora. Voici à quoi ressemble ma voix clonée.", tag: "Bright · Neutral", gender: "female", gradient: "from-cyan-glow to-primary" },
-  { name: "Nyx", lang: "Spanish · MX", langCode: "es-MX", sample: "Hola, soy Nyx. Así sonaré en tus llamadas.", tag: "Deep · Male", gender: "male", gradient: "from-magenta-glow to-destructive" },
+  { name: "Aurora", lang: "English · US", langCode: "en-US", accent: "american", seed: 101, sample: "Hi, I'm Aurora. This is how I'll sound on your call.", tag: "Warm · Female", gender: "female", gradient: "from-primary to-accent" },
+  { name: "Kael", lang: "Yoruba · NG", langCode: "yo-NG", accent: "nigerian", seed: 202, sample: "Báwo ni? Èmi ni Kael. Mo lè bá ọ sọrọ ní èdè Yorùbá.", tag: "Calm · Male", gender: "male", gradient: "from-accent to-amber-400" },
+  { name: "Sora", lang: "French · FR", langCode: "fr-FR", accent: "french", seed: 303, sample: "Bonjour, je suis Sora. Voici à quoi ressemble ma voix clonée.", tag: "Bright · Neutral", gender: "female", gradient: "from-cyan-glow to-primary" },
+  { name: "Nyx", lang: "Spanish · MX", langCode: "es-MX", accent: "mexican", seed: 404, sample: "Hola, soy Nyx. Así sonaré en tus llamadas.", tag: "Deep · Male", gender: "male", gradient: "from-magenta-glow to-destructive" },
 ];
+
 
 type Plan = { name: string; minutes: number; usd: number; btc: string; eth: string; usdt: string; tag?: string };
 const PLANS: Plan[] = [
@@ -61,7 +65,14 @@ function Dashboard() {
   const [speakingIdx, setSpeakingIdx] = useState<number | null>(null);
   const [micError, setMicError] = useState<string | null>(null);
   const [systemVoices, setSystemVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [loadingIdx, setLoadingIdx] = useState<number | null>(null);
+  const [engineNote, setEngineNote] = useState("Neural voices (ElevenLabs · Fish Audio)");
+  const audioElRef = useRef<HTMLAudioElement | null>(null);
+  const audioCacheRef = useRef<Map<string, string>>(new Map());
+  const evSynth = useServerFn(synthesizeVoice);
+  const fishSynth = useServerFn(synthesizeFish);
   const micStreamRef = useRef<MediaStream | null>(null);
+
   const audioCtxRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const [level, setLevel] = useState(0);
@@ -114,8 +125,8 @@ function Dashboard() {
     return gendered || pool[0];
   };
 
-  const speak = (text: string, voiceIdx: number) => {
-    if (!text.trim() || typeof window === "undefined" || !("speechSynthesis" in window)) {
+  const browserSpeak = (text: string, voiceIdx: number) => {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
       flash("Speech not supported in this browser");
       return;
     }
@@ -132,15 +143,53 @@ function Dashboard() {
     window.speechSynthesis.speak(u);
   };
 
+  /** Neural preview: ElevenLabs first, Fish Audio as backup, device voice last. */
+  const speak = async (text: string, voiceIdx: number) => {
+    if (!text.trim()) return;
+    if (loadingIdx !== null) return; // guard rapid clicks
+    stopSpeak();
+    const v = VOICES[voiceIdx];
+    const key = `${v.name}|${v.seed}|${text}`;
+    setLoadingIdx(voiceIdx);
+    try {
+      let src = audioCacheRef.current.get(key);
+      if (!src) {
+        let out: { audioBase64: string; mime: string };
+        try {
+          out = await evSynth({ data: { text, voiceName: v.name, accent: v.accent, seed: v.seed, modelId: "eleven_multilingual_v2", stability: 0.42, similarity: 0.88, style: 0.55, speakerBoost: true, speed: 1 } });
+          setEngineNote("ElevenLabs neural voice");
+        } catch {
+          out = await fishSynth({ data: { text, model: "s2-pro", format: "mp3", seed: v.seed, temperature: 0.82, topP: 0.8, chunkLength: 260, normalize: true } });
+          setEngineNote("Fish Audio neural voice");
+        }
+        src = `data:${out.mime};base64,${out.audioBase64}`;
+        audioCacheRef.current.set(key, src);
+      }
+      const a = new Audio(src);
+      audioElRef.current = a;
+      a.onended = () => setSpeakingIdx(null);
+      a.onerror = () => setSpeakingIdx(null);
+      setSpeakingIdx(voiceIdx);
+      await a.play();
+    } catch {
+      setEngineNote("Neural voices unavailable — using this device's voice");
+      browserSpeak(text, voiceIdx);
+    } finally {
+      setLoadingIdx(null);
+    }
+  };
+
   const stopSpeak = () => {
+    if (audioElRef.current) { audioElRef.current.pause(); audioElRef.current = null; }
     if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
     setSpeakingIdx(null);
   };
 
   const handleSpeak = () => {
     if (!tts.trim()) { flash("Type something first"); return; }
-    speak(tts, activeVoice);
+    void speak(tts, activeVoice);
   };
+
 
   // Real mic capture — turns on when unmuted
   useEffect(() => {
@@ -248,7 +297,7 @@ function Dashboard() {
 
   return (
     <main className="min-h-screen w-full">
-      <header className="mx-auto flex max-w-7xl items-center justify-between px-6 py-6">
+      <header className="relative z-30 mx-auto flex max-w-7xl items-center justify-between px-6 py-6">
         <Link to="/" className="flex items-center gap-2.5">
           <img src={logoAsset.url} alt="Mutex" className="h-10 w-10 rounded-xl object-cover mix-blend-screen" />
           <span className="font-display text-xl font-semibold tracking-tight">Mutex</span>
@@ -323,7 +372,7 @@ function Dashboard() {
               ? <button onClick={stopSpeak} className="rounded-lg bg-destructive px-3 py-2 text-xs font-semibold text-background inline-flex items-center gap-1"><Square className="h-3 w-3" /> Stop</button>
               : <button onClick={handleSpeak} className="rounded-lg bg-gradient-to-r from-primary to-accent px-3 py-2 text-xs font-semibold text-background">Speak</button>}
           </div>
-          <p className="mt-2 text-[10px] text-muted-foreground">Uses your browser's neural TTS engine. {systemVoices.length} system voices detected.</p>
+          <p className="mt-2 text-[10px] text-muted-foreground">{engineNote}. Tone is locked per voice, so every play sounds the same.</p>
         </div>
 
         {/* Voice library */}
@@ -350,12 +399,16 @@ function Dashboard() {
                     ? <div className="flex items-center gap-1 text-[10px] text-cyan-glow"><span className="h-1.5 w-1.5 rounded-full bg-cyan-glow animate-pulse" /> Active</div>
                     : <span className="text-[10px] text-muted-foreground">Tap to select</span>}
                   <button
-                    onClick={() => speakingIdx === i ? stopSpeak() : speak(v.sample, i)}
-                    className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-1 text-[10px] font-medium hover:bg-white/20"
+                    onClick={() => { if (speakingIdx === i) stopSpeak(); else void speak(v.sample, i); }}
+                    disabled={loadingIdx !== null && loadingIdx !== i}
+                    className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-1 text-[10px] font-medium hover:bg-white/20 disabled:opacity-40"
                     aria-label={`Preview ${v.name}`}
                   >
-                    {speakingIdx === i ? <><Square className="h-3 w-3" /> Stop</> : <><Play className="h-3 w-3" /> Preview</>}
+                    {loadingIdx === i
+                      ? <><Loader2 className="h-3 w-3 animate-spin" /> Loading</>
+                      : speakingIdx === i ? <><Square className="h-3 w-3" /> Stop</> : <><Play className="h-3 w-3" /> Preview</>}
                   </button>
+
                 </div>
               </div>
             ))}
@@ -381,7 +434,7 @@ function Dashboard() {
       </section>
 
       {toast && (
-        <div className="fixed bottom-8 left-1/2 -translate-x-1/2 rounded-full glass px-5 py-2.5 text-sm shadow-[var(--shadow-glow-cyan)]">
+        <div className="fixed bottom-8 left-1/2 z-[80] -translate-x-1/2 rounded-full glass px-5 py-2.5 text-sm shadow-[var(--shadow-glow-cyan)]">
           {toast}
         </div>
       )}
@@ -425,7 +478,7 @@ function SubscribeGate({ user, plans, onSubscribe, onLogout, reason = "trial-exh
 
   return (
     <main className="min-h-screen w-full">
-      <header className="mx-auto flex max-w-7xl items-center justify-between px-6 py-6">
+      <header className="relative z-30 mx-auto flex max-w-7xl items-center justify-between px-6 py-6">
         <Link to="/" className="flex items-center gap-2.5">
           <img src={logoAsset.url} alt="Mutex" className="h-10 w-10 rounded-xl object-cover mix-blend-screen" />
           <span className="font-display text-xl font-semibold tracking-tight">Mutex</span>
