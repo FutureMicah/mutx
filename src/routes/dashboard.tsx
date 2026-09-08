@@ -434,7 +434,7 @@ function Dashboard() {
       </section>
 
       {toast && (
-        <div className="fixed bottom-8 left-1/2 -translate-x-1/2 rounded-full glass px-5 py-2.5 text-sm shadow-[var(--shadow-glow-cyan)]">
+        <div className="fixed bottom-8 left-1/2 z-[80] -translate-x-1/2 rounded-full glass px-5 py-2.5 text-sm shadow-[var(--shadow-glow-cyan)]">
           {toast}
         </div>
       )}
