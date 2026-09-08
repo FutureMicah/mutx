@@ -372,7 +372,7 @@ function Dashboard() {
               ? <button onClick={stopSpeak} className="rounded-lg bg-destructive px-3 py-2 text-xs font-semibold text-background inline-flex items-center gap-1"><Square className="h-3 w-3" /> Stop</button>
               : <button onClick={handleSpeak} className="rounded-lg bg-gradient-to-r from-primary to-accent px-3 py-2 text-xs font-semibold text-background">Speak</button>}
           </div>
-          <p className="mt-2 text-[10px] text-muted-foreground">Uses your browser's neural TTS engine. {systemVoices.length} system voices detected.</p>
+          <p className="mt-2 text-[10px] text-muted-foreground">{engineNote}. Tone is locked per voice, so every play sounds the same.</p>
         </div>
 
         {/* Voice library */}
