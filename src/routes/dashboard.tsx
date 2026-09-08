@@ -115,8 +115,8 @@ function Dashboard() {
     return gendered || pool[0];
   };
 
-  const speak = (text: string, voiceIdx: number) => {
-    if (!text.trim() || typeof window === "undefined" || !("speechSynthesis" in window)) {
+  const browserSpeak = (text: string, voiceIdx: number) => {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
       flash("Speech not supported in this browser");
       return;
     }
@@ -133,15 +133,53 @@ function Dashboard() {
     window.speechSynthesis.speak(u);
   };
 
+  /** Neural preview: ElevenLabs first, Fish Audio as backup, device voice last. */
+  const speak = async (text: string, voiceIdx: number) => {
+    if (!text.trim()) return;
+    if (loadingIdx !== null) return; // guard rapid clicks
+    stopSpeak();
+    const v = VOICES[voiceIdx];
+    const key = `${v.name}|${v.seed}|${text}`;
+    setLoadingIdx(voiceIdx);
+    try {
+      let src = audioCacheRef.current.get(key);
+      if (!src) {
+        let out: { audioBase64: string; mime: string };
+        try {
+          out = await evSynth({ data: { text, voiceName: v.name, accent: v.accent, seed: v.seed, modelId: "eleven_multilingual_v2", stability: 0.42, similarity: 0.88, style: 0.55, speakerBoost: true, speed: 1 } });
+          setEngineNote("ElevenLabs neural voice");
+        } catch {
+          out = await fishSynth({ data: { text, model: "s2-pro", format: "mp3", seed: v.seed, temperature: 0.82, topP: 0.8, chunkLength: 260, normalize: true } });
+          setEngineNote("Fish Audio neural voice");
+        }
+        src = `data:${out.mime};base64,${out.audioBase64}`;
+        audioCacheRef.current.set(key, src);
+      }
+      const a = new Audio(src);
+      audioElRef.current = a;
+      a.onended = () => setSpeakingIdx(null);
+      a.onerror = () => setSpeakingIdx(null);
+      setSpeakingIdx(voiceIdx);
+      await a.play();
+    } catch {
+      setEngineNote("Neural voices unavailable — using this device's voice");
+      browserSpeak(text, voiceIdx);
+    } finally {
+      setLoadingIdx(null);
+    }
+  };
+
   const stopSpeak = () => {
+    if (audioElRef.current) { audioElRef.current.pause(); audioElRef.current = null; }
     if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
     setSpeakingIdx(null);
   };
 
   const handleSpeak = () => {
     if (!tts.trim()) { flash("Type something first"); return; }
-    speak(tts, activeVoice);
+    void speak(tts, activeVoice);
   };
+
 
   // Real mic capture — turns on when unmuted
   useEffect(() => {
