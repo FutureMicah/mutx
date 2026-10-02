@@ -4,6 +4,7 @@ import { Sparkles, Loader2, Play, Square, Mic, FileText, Wand2, AlertTriangle, S
 import { synthesizeVoice, synthesizeFish, transcribeAudio, ACCENT_VOICES, VOICE_PROFILES, STT_LANGUAGES, type VoiceProfile } from "@/lib/api/voice.functions";
 import { FishClone } from "@/components/fish-clone";
 import { createRecorder, bufToB64 } from "@/lib/recording";
+import { friendlyVoiceError } from "@/lib/friendly-error";
 import { loadConsent, appendAudit, shortHash, watermarkAudio } from "@/lib/consent";
 import { toSRT, toVTT, toJSON, downloadText } from "@/lib/transcript-export";
 import { ACCENT_EVENT } from "@/lib/voice-catalog";
