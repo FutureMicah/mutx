@@ -291,7 +291,7 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
       await a.play();
       setPlaying(true);
     } catch (e) {
-      setErr(e instanceof Error ? e.message : "TTS failed");
+      setErr(friendlyVoiceError(e, "TTS failed"));
       setPhase("idle");
     }
     finally { setBusy(false); playLockRef.current = false; }
