@@ -82,7 +82,7 @@ export function FishClone({ onCloned, activeId }: { onCloned: (id: string) => vo
       await refresh();
     } catch (e) {
       setStatus(null);
-      setError(e instanceof Error ? e.message : "Cloning failed");
+      setError(friendlyVoiceError(e, "Cloning failed"));
     } finally {
       setBusy(false);
     }

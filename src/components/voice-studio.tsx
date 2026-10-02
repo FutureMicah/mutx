@@ -354,13 +354,13 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
 
           appendAudit({ kind: "record", voice: activeVoiceName, modelId: sttModel, chars: nextTranscript.length, hash: shortHash(nextTranscript) });
         } catch (e) {
-          const msg = e instanceof Error ? e.message : "Transcription failed";
+          const msg = friendlyVoiceError(e, "Transcription failed");
           setErr(msg); setDiag((d) => ({ ...d, state: "error", lastError: msg }));
         } finally { setSttBusy(false); }
       };
       rec.start(); recRef.current = rec; setRecording(true);
     } catch (e) {
-      const msg = e instanceof Error ? e.message : "Mic access denied";
+      const msg = friendlyVoiceError(e, "Mic access denied");
       setErr(msg); setDiag({ state: "error", lastError: msg });
     }
   };
