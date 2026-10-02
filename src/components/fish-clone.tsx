@@ -3,6 +3,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { Mic, Square, Upload, Loader2, Check, RefreshCw } from "lucide-react";
 import { cloneFishVoice, listFishVoices } from "@/lib/api/voice.functions";
 import { createRecorder, bufToB64 } from "@/lib/recording";
+import { friendlyVoiceError } from "@/lib/friendly-error";
 
 type FishVoice = { id: string; title: string; state: string; languages: string[] };
 
@@ -82,7 +83,7 @@ export function FishClone({ onCloned, activeId }: { onCloned: (id: string) => vo
       await refresh();
     } catch (e) {
       setStatus(null);
-      setError(e instanceof Error ? e.message : "Cloning failed");
+      setError(friendlyVoiceError(e, "Cloning failed"));
     } finally {
       setBusy(false);
     }

@@ -4,6 +4,7 @@ import { Sparkles, Loader2, Play, Square, Mic, FileText, Wand2, AlertTriangle, S
 import { synthesizeVoice, synthesizeFish, transcribeAudio, ACCENT_VOICES, VOICE_PROFILES, STT_LANGUAGES, type VoiceProfile } from "@/lib/api/voice.functions";
 import { FishClone } from "@/components/fish-clone";
 import { createRecorder, bufToB64 } from "@/lib/recording";
+import { friendlyVoiceError } from "@/lib/friendly-error";
 import { loadConsent, appendAudit, shortHash, watermarkAudio } from "@/lib/consent";
 import { toSRT, toVTT, toJSON, downloadText } from "@/lib/transcript-export";
 import { ACCENT_EVENT } from "@/lib/voice-catalog";
@@ -291,7 +292,7 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
       await a.play();
       setPlaying(true);
     } catch (e) {
-      setErr(e instanceof Error ? e.message : "TTS failed");
+      setErr(friendlyVoiceError(e, "TTS failed"));
       setPhase("idle");
     }
     finally { setBusy(false); playLockRef.current = false; }
@@ -354,13 +355,13 @@ export function VoiceStudio({ activeVoiceName }: { activeVoiceName: string }) {
 
           appendAudit({ kind: "record", voice: activeVoiceName, modelId: sttModel, chars: nextTranscript.length, hash: shortHash(nextTranscript) });
         } catch (e) {
-          const msg = e instanceof Error ? e.message : "Transcription failed";
+          const msg = friendlyVoiceError(e, "Transcription failed");
           setErr(msg); setDiag((d) => ({ ...d, state: "error", lastError: msg }));
         } finally { setSttBusy(false); }
       };
       rec.start(); recRef.current = rec; setRecording(true);
     } catch (e) {
-      const msg = e instanceof Error ? e.message : "Mic access denied";
+      const msg = friendlyVoiceError(e, "Mic access denied");
       setErr(msg); setDiag({ state: "error", lastError: msg });
     }
   };
