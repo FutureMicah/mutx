@@ -59,7 +59,10 @@ function Dashboard() {
   const [activeVoice, setActiveVoice] = useState(0);
   const [muted, setMuted] = useState(true);
   const [latency, setLatency] = useState(142);
-  const [history, setHistory] = useState<number[]>(() => Array.from({ length: 40 }, () => 110 + Math.random() * 90));
+  // Deterministic seed so SSR and client markup match (no hydration mismatch).
+  const [history, setHistory] = useState<number[]>(() =>
+    Array.from({ length: 40 }, (_, i) => Math.round(120 + 45 * Math.sin(i / 3.2) + 15 * Math.cos(i / 1.7))),
+  );
   const [tts, setTts] = useState("");
   const [toast, setToast] = useState<string | null>(null);
   const [speakingIdx, setSpeakingIdx] = useState<number | null>(null);
