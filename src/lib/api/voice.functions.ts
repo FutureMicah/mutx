@@ -470,3 +470,37 @@ export const listFishVoices = createServerFn({ method: "POST" })
       voices: (json.items ?? []).map((m) => ({ id: m._id, title: m.title, state: m.state ?? "trained", languages: m.languages ?? [] })),
     };
   });
+
+// ── ElevenLabs Speech-to-Speech (voice changer) ─────────────────────────
+// Keeps the speaker's timing + emotion, swaps the timbre to the chosen voice.
+export const changeVoice = createServerFn({ method: "POST" })
+  .inputValidator(
+    z.object({
+      audioBase64: z.string().min(1).max(20_000_000),
+      mime: z.string().min(1).max(64),
+      voiceName: z.string().min(1).max(64),
+      accent: z.string().max(32).optional(),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const key = ELEVEN_KEY();
+    if (!key) throw new Error("ElevenLabs API key missing");
+    const accentOverride = data.accent && ACCENT_VOICES[data.accent]?.id;
+    const voiceId = accentOverride || VOICE_PRESETS[data.voiceName] || VOICE_PRESETS.Aurora;
+    const form = new FormData();
+    const ext = data.mime.includes("mp4") ? "m4a" : data.mime.includes("wav") ? "wav" : "webm";
+    form.append("audio", new Blob([Buffer.from(data.audioBase64, "base64")], { type: data.mime.split(";")[0] }), `input.${ext}`);
+    form.append("model_id", "eleven_multilingual_sts_v2");
+    form.append("remove_background_noise", "true");
+    form.append("voice_settings", JSON.stringify({ stability: 0.5, similarity_boost: 0.85, style: 0.3, use_speaker_boost: true }));
+    const res = await fetch(`https://api.elevenlabs.io/v1/speech-to-speech/${voiceId}?output_format=mp3_44100_128`, {
+      method: "POST",
+      headers: { "xi-api-key": key },
+      body: form,
+    });
+    if (!res.ok) {
+      const err = await res.text();
+      throw new Error(`ElevenLabs ${res.status}: ${err.slice(0, 300)}`);
+    }
+    return { audioBase64: Buffer.from(await res.arrayBuffer()).toString("base64"), mime: "audio/mpeg" };
+  });
