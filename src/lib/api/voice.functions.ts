@@ -479,20 +479,24 @@ export const changeVoice = createServerFn({ method: "POST" })
       audioBase64: z.string().min(1).max(20_000_000),
       mime: z.string().min(1).max(64),
       voiceName: z.string().min(1).max(64),
+      voiceId: z.string().regex(/^[A-Za-z0-9]{10,40}$/).optional(),
       accent: z.string().max(32).optional(),
+      removeNoise: z.boolean().optional(),
+      stability: z.number().min(0).max(1).optional(),
+      style: z.number().min(0).max(1).optional(),
     }),
   )
   .handler(async ({ data }) => {
     const key = ELEVEN_KEY();
     if (!key) throw new Error("ElevenLabs API key missing");
     const accentOverride = data.accent && ACCENT_VOICES[data.accent]?.id;
-    const voiceId = accentOverride || VOICE_PRESETS[data.voiceName] || VOICE_PRESETS.Aurora;
+    const voiceId = data.voiceId || accentOverride || VOICE_PRESETS[data.voiceName] || VOICE_PRESETS.Aurora;
     const form = new FormData();
     const ext = data.mime.includes("mp4") ? "m4a" : data.mime.includes("wav") ? "wav" : "webm";
     form.append("audio", new Blob([Buffer.from(data.audioBase64, "base64")], { type: data.mime.split(";")[0] }), `input.${ext}`);
     form.append("model_id", "eleven_multilingual_sts_v2");
-    form.append("remove_background_noise", "true");
-    form.append("voice_settings", JSON.stringify({ stability: 0.5, similarity_boost: 0.85, style: 0.3, use_speaker_boost: true }));
+    form.append("remove_background_noise", String(data.removeNoise ?? true));
+    form.append("voice_settings", JSON.stringify({ stability: data.stability ?? 0.45, similarity_boost: 0.9, style: data.style ?? 0.4, use_speaker_boost: true }));
     const res = await fetch(`https://api.elevenlabs.io/v1/speech-to-speech/${voiceId}?output_format=mp3_44100_128`, {
       method: "POST",
       headers: { "xi-api-key": key },
@@ -503,4 +507,30 @@ export const changeVoice = createServerFn({ method: "POST" })
       throw new Error(`ElevenLabs ${res.status}: ${err.slice(0, 300)}`);
     }
     return { audioBase64: Buffer.from(await res.arrayBuffer()).toString("base64"), mime: "audio/mpeg" };
+  });
+
+// ── ElevenLabs Instant Voice Clone (needs a paid ElevenLabs plan) ────────
+export const cloneElevenVoice = createServerFn({ method: "POST" })
+  .inputValidator(
+    z.object({
+      name: z.string().min(1).max(60),
+      audioBase64: z.string().min(1).max(20_000_000),
+      removeNoise: z.boolean().optional(),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const key = ELEVEN_KEY();
+    if (!key) throw new Error("ElevenLabs API key missing");
+    const form = new FormData();
+    form.append("name", `Mutex · ${data.name}`);
+    form.append("files", new Blob([Buffer.from(data.audioBase64, "base64")], { type: "audio/wav" }), "sample.wav");
+    form.append("remove_background_noise", String(data.removeNoise ?? true));
+    form.append("description", "Cloned in Mutex with user consent");
+    const res = await fetch("https://api.elevenlabs.io/v1/voices/add", { method: "POST", headers: { "xi-api-key": key }, body: form });
+    if (!res.ok) {
+      const err = await res.text();
+      throw new Error(`ElevenLabs ${res.status}: ${err.slice(0, 300)}`);
+    }
+    const json = (await res.json()) as { voice_id: string };
+    return { voiceId: json.voice_id };
   });
