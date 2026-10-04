@@ -15,6 +15,7 @@ import { VoiceLibrary } from "@/components/voice-library";
 import { UsageMeter } from "@/components/usage-meter";
 import { AuditViewer } from "@/components/audit-viewer";
 import { LiveBridge } from "@/components/live-bridge";
+import { VoiceChanger } from "@/components/voice-changer";
 
 
 
@@ -418,6 +419,7 @@ function Dashboard() {
           </div>
         </div>
 
+        <VoiceChanger />
         <div className="lg:col-span-3">
           <LiveBridge />
         </div>
