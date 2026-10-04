@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { ShieldCheck, ShieldAlert, X, ScrollText, Trash2, Droplet, Download } from "lucide-react";
 import { loadConsent, saveConsent, loadAudit, clearAudit, revokeConsent, auditToCSV, auditToJSON, type ConsentState, type AuditEntry } from "@/lib/consent";
 import { downloadText } from "@/lib/transcript-export";
@@ -105,8 +106,9 @@ export function ConsentPanel({ onChange }: { onChange?: (s: ConsentState) => voi
 
       </div>
 
-      {open && (
-        <div className="fixed inset-0 z-[60] grid place-items-center bg-background/70 p-4 backdrop-blur">
+      {open && typeof document !== "undefined" && createPortal(
+        <div className="fixed inset-0 z-[100] overflow-y-auto bg-background/80 p-4 backdrop-blur" role="dialog" aria-modal="true">
+          <div className="flex min-h-full items-center justify-center py-6">
           <div className="glass w-full max-w-md rounded-3xl p-6">
             <div className="flex items-start justify-between">
               <div>
@@ -135,7 +137,9 @@ export function ConsentPanel({ onChange }: { onChange?: (s: ConsentState) => voi
               <button onClick={grant} className="rounded-full bg-gradient-to-r from-primary to-accent px-4 py-2 text-xs font-semibold text-background">I consent — enable cloning</button>
             </div>
           </div>
-        </div>
+          </div>
+        </div>,
+        document.body
       )}
     </div>
   );
