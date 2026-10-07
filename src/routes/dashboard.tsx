@@ -16,6 +16,7 @@ import { UsageMeter } from "@/components/usage-meter";
 import { AuditViewer } from "@/components/audit-viewer";
 import { LiveBridge } from "@/components/live-bridge";
 import { VoiceChanger } from "@/components/voice-changer";
+import { LocalClone } from "@/components/local-clone";
 
 
 
@@ -420,6 +421,7 @@ function Dashboard() {
         </div>
 
         <VoiceChanger />
+        <LocalClone />
         <div className="lg:col-span-3">
           <LiveBridge />
         </div>

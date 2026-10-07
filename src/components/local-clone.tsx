@@ -38,7 +38,8 @@ export function LocalClone() {
     if (!file || !name.trim()) return setMsg("Pick a voice file and give it a name.");
     setBusy("clone"); setMsg(null);
     try {
-      const wav = await toCleanWav(file);
+      const { wav, seconds } = await toCleanWav(file);
+      if (seconds < 20) throw new Error(`Sample is ${Math.round(seconds)}s — at least 20 seconds needed.`);
       const fd = new FormData();
       fd.append("name", name.trim()); fd.append("transcript", transcript); fd.append("file", wav, "sample.wav");
       const r = await fetch(`${BASE}/clone`, { method: "POST", body: fd });
