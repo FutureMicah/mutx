@@ -17,6 +17,8 @@ import { AuditViewer } from "@/components/audit-viewer";
 import { LiveBridge } from "@/components/live-bridge";
 import { VoiceChanger } from "@/components/voice-changer";
 import { LocalClone } from "@/components/local-clone";
+import { LiveLocalChanger } from "@/components/live-local-changer";
+import { VoiceDialogue } from "@/components/voice-dialogue";
 
 
 
@@ -422,6 +424,8 @@ function Dashboard() {
 
         <VoiceChanger />
         <LocalClone />
+        <LiveLocalChanger />
+        <VoiceDialogue />
         <div className="lg:col-span-3">
           <LiveBridge />
         </div>

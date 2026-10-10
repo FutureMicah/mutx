@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { Mic, Square, Wand2, Waves, Zap, Upload, MonitorPlay, Trash2 } from "lucide-react";
 import { loadCloned, saveCloned, toCleanWav, type ClonedVoice } from "@/lib/cloned-voices";
+import { loadPresets, savePresets, type VoicePreset } from "@/lib/presets";
 import { changeVoice, cloneElevenVoice, transcribeAudio, synthesizeVoice } from "@/lib/api/voice.functions";
 import { createRecorder } from "@/lib/recording";
 import { playThroughStream } from "@/lib/stream-bus";
@@ -69,6 +70,23 @@ export function VoiceChanger() {
   const [capSecs, setCapSecs] = useState(0);
   const clone = useServerFn(cloneElevenVoice);
   useEffect(() => setCloned(loadCloned()), []);
+  const [presets, setPresets] = useState<VoicePreset[]>([]);
+  const [presetName, setPresetName] = useState("");
+  useEffect(() => setPresets(loadPresets()), []);
+  const applyPreset = (p: VoicePreset) => {
+    setMode(p.mode as Mode); setVoice(p.voice); setEmotion(p.emotion); setOutPitch(p.outPitch); setCleanAudio(p.cleanAudio);
+    setStatus(`Preset "${p.name}" applied.`);
+  };
+  const savePreset = () => {
+    const name = presetName.trim() || `Preset ${presets.length + 1}`;
+    const next = [...presets.filter((p) => p.name !== name), { id: String(Date.now()), name, mode, voice, emotion, outPitch, cleanAudio }];
+    setPresets(next); savePresets(next); setPresetName("");
+    setStatus(`Saved "${name}".`);
+  };
+  const removePreset = (id: string) => {
+    const n = presets.filter((p) => p.id !== id);
+    setPresets(n); savePresets(n);
+  };
   useEffect(() => {
     if (!capturing) return;
     const iv = window.setInterval(() => capRef.current && setCapSecs(Math.floor((Date.now() - capRef.current.started) / 1000)), 250);
@@ -213,6 +231,20 @@ export function VoiceChanger() {
             <div className="mt-1 text-[11px] text-muted-foreground">{m.hint}</div>
           </button>
         ))}
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <span className="text-[11px] uppercase tracking-wider text-muted-foreground">Presets</span>
+        {presets.map((p) => (
+          <span key={p.id} className="inline-flex items-center gap-1 rounded-full bg-white/[0.06] px-3 py-1 text-xs ring-1 ring-white/10">
+            <button onClick={() => applyPreset(p)}>{p.name}</button>
+            <button onClick={() => removePreset(p.id)} aria-label={`Remove preset ${p.name}`} className="text-muted-foreground">×</button>
+          </span>
+        ))}
+        <input value={presetName} onChange={(e) => setPresetName(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter") savePreset(); }}
+          placeholder="Name current setup…" className="w-40 rounded-full bg-white/[0.06] px-3 py-1 text-xs ring-1 ring-white/10 placeholder:text-muted-foreground" />
+        <button onClick={savePreset} className="rounded-full bg-white/[0.06] px-3 py-1 text-xs ring-1 ring-white/10 hover:bg-white/[0.1]">Save preset</button>
       </div>
 
       <div className="mt-5 rounded-2xl bg-white/[0.03] p-4 ring-1 ring-white/10">
