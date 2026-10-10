@@ -197,6 +197,7 @@ export const synthesizeVoice = createServerFn({ method: "POST" })
     z.object({
       text: z.string().min(1).max(4000),
       voiceName: z.string().min(1).max(64),
+      voiceId: z.string().regex(/^[A-Za-z0-9]{10,40}$/).optional(),
       accent: z.string().min(1).max(32).optional(),
       stability: z.number().min(0).max(1).optional(),
       similarity: z.number().min(0).max(1).optional(),
@@ -212,7 +213,7 @@ export const synthesizeVoice = createServerFn({ method: "POST" })
     if (!key) throw new Error("ElevenLabs API key missing");
 
     const accentOverride = data.accent && ACCENT_VOICES[data.accent]?.id;
-    const voiceId = accentOverride || VOICE_PRESETS[data.voiceName] || VOICE_PRESETS.Aurora;
+    const voiceId = data.voiceId || accentOverride || VOICE_PRESETS[data.voiceName] || VOICE_PRESETS.Aurora;
     const modelId = data.modelId ?? "eleven_multilingual_v2"; // v2 sounds more human than turbo
 
     const res = await fetch(
