@@ -19,6 +19,8 @@ import { VoiceChanger } from "@/components/voice-changer";
 import { LocalClone } from "@/components/local-clone";
 import { LiveLocalChanger } from "@/components/live-local-changer";
 import { VoiceDialogue } from "@/components/voice-dialogue";
+import { VoiceBlend } from "@/components/voice-blend";
+import { BackgroundScenes } from "@/components/background-scenes";
 
 
 
@@ -426,6 +428,8 @@ function Dashboard() {
         <LocalClone />
         <LiveLocalChanger />
         <VoiceDialogue />
+        <VoiceBlend />
+        <BackgroundScenes />
         <div className="lg:col-span-3">
           <LiveBridge />
         </div>
