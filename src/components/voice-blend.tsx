@@ -55,9 +55,8 @@ export function VoiceBlend() {
         speak({ data: { text: text.trim(), voiceName: voiceA } }),
         speak({ data: { text: text.trim(), voiceName: voiceB } }),
       ]);
-      const urlA = typeof a === "string" ? a : (a as { url?: string })?.url;
-      const urlB = typeof b === "string" ? b : (b as { url?: string })?.url;
-      if (!urlA || !urlB) throw new Error("One of the voices returned no audio.");
+      const urlA = `data:audio/mpeg;base64,${a.audioBase64}`;
+      const urlB = `data:audio/mpeg;base64,${b.audioBase64}`;
 
       setStatus("Mixing the two takes…");
       const ctx = new OfflineAudioContext(1, 48000 * 60, 48000);
