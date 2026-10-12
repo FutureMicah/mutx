@@ -52,8 +52,8 @@ export function VoiceBlend() {
     setResultUrl(null);
     try {
       const [a, b] = await Promise.all([
-        speak({ data: { text: text.trim(), voice: voiceA } }),
-        speak({ data: { text: text.trim(), voice: voiceB } }),
+        speak({ data: { text: text.trim(), voiceName: voiceA } }),
+        speak({ data: { text: text.trim(), voiceName: voiceB } }),
       ]);
       const urlA = typeof a === "string" ? a : (a as { url?: string })?.url;
       const urlB = typeof b === "string" ? b : (b as { url?: string })?.url;
